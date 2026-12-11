@@ -2,7 +2,7 @@
 
 A simple web app for PE classes: enter class rosters, make random teams, and run tournaments.
 
-**Live site:** https://alutz108.github.io/pe-tournaments/ (after GitHub Pages is turned on — see below)
+**Live site:** https://alutz108.github.io/Pe-Tournaments/ (after GitHub Pages is turned on — see below)
 
 ## Features
 
@@ -23,7 +23,7 @@ A simple web app for PE classes: enter class rosters, make random teams, and run
 1. In this repo, go to **Settings → Pages**.
 2. Under **Source**, choose **Deploy from a branch**.
 3. Pick the **main** branch and the **/ (root)** folder, then **Save**.
-4. Wait a minute or two, then open https://alutz108.github.io/pe-tournaments/
+4. Wait a minute or two, then open https://alutz108.github.io/Pe-Tournaments/
 
 ## Important: where data is saved
 
