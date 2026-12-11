@@ -455,3 +455,7 @@ body.present .champ strong { font-size: 60px; }
 body.present .bracket.mirror .round { width: 260px; }
 body.present .bracket.mirror .round.center { width: 300px; }
 main:has(.bracket.mirror) { max-width: none; }
+.add-team { margin-top: 16px; border: 2px solid var(--accent); }
+.roster .add-player { margin-top: 8px; font-size: 14px; font-weight: 500; min-height: 36px; padding: 6px 10px; border: 1px dashed var(--faint); background: #fff; }
+.match.flash { animation: flash 1.2s ease 2; }
+@keyframes flash { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 0 0 6px rgba(232, 93, 4, .45); } }

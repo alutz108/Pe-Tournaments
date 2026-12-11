@@ -262,5 +262,154 @@
     return matches.filter(m => seen.has(m.id));
   }
 
-  root.Bracket = { BYE, single, double, roundRobin, resolve, champion, downstream };
+  /* ---------- Adding a late team to a tournament in progress ---------- */
+
+  function cloneMatches(ms) {
+    return ms.map(m => Object.assign({}, m, { src: m.src.map(s => (s ? Object.assign({}, s) : s)), scores: m.scores.slice() }));
+  }
+  // True if every game that already has a result still has the same two teams after the change.
+  function keepsResults(before, after) {
+    const r0 = resolve(before);
+    const r1 = resolve(after);
+    return before.every(m => m.win === null || (r1[m.id] && r1[m.id].a === r0[m.id].a && r1[m.id].b === r0[m.id].b));
+  }
+  // Recompute which games are byes; give any new real games the next game numbers (existing numbers never change).
+  function renumber(matches) {
+    const sim = matches.map(m => Object.assign({}, m, { win: null }));
+    for (let guard = 0; guard < 2000; guard++) {
+      const res = resolve(sim);
+      let changed = false;
+      sim.forEach(m => { if (res[m.id].status === 'ready') { m.win = 0; changed = true; } });
+      if (!changed) break;
+    }
+    const res = resolve(sim);
+    let max = 0;
+    matches.forEach(m => { if (m.num) max = Math.max(max, m.num); });
+    matches.forEach(m => {
+      m.bye = res[m.id].status === 'bye';
+      if (!m.bye && !m.num) m.num = ++max;
+      if (m.bye) delete m.num;
+    });
+  }
+  // Put a new game P directly in front of game D's side s, so P's winner takes that spot.
+  function insertBefore(c, D, s, bracket, otherSrc, extra) {
+    const P = mk(bracket, D.round - 1, D.index - 0.5 + s * 0.25, [D.src[s], otherSrc], Object.assign({ late: true }, extra || {}));
+    D.src[s] = { t: 'W', m: P.id };
+    c.splice(c.indexOf(D), 0, P);
+    return P;
+  }
+
+  function addTeamElim(format, matches, tid) {
+    const res = resolve(matches);
+    const known = x => x !== undefined && x !== BYE;
+
+    // 1) Fill an empty (bye) spot in the first round.
+    for (const pass of [0, 1]) {
+      for (const m of matches) {
+        if (m.bracket !== 'W' || m.round !== 1 || !m.bye) continue;
+        for (let s = 0; s < 2; s++) {
+          if (m.src[s].t !== 'bye') continue;
+          if (pass === 0 && m.src[1 - s].t === 'bye') continue; // first try spots where they'd get a real game
+          const c = cloneMatches(matches);
+          c.find(x => x.id === m.id).src[s] = { t: 'team', id: tid };
+          if (keepsResults(matches, c)) {
+            renumber(c);
+            const cm = c.find(x => x.id === m.id);
+            return { matches: c, kind: cm.bye ? 'bye-skip' : 'bye', game: cm.num, opp: res[m.id].winner };
+          }
+        }
+      }
+    }
+
+    // 2) Play-in game in the winners bracket against a team waiting on its next game.
+    const cands = [];
+    matches.forEach(D => {
+      if (D.bracket !== 'W' || D.win !== null || D.bye) return;
+      const r = res[D.id];
+      [0, 1].forEach(s => {
+        const x = s ? r.b : r.a;
+        if (known(x)) cands.push({ D, s, x, waiting: r.status === 'waiting' ? 0 : 1 });
+      });
+    });
+    cands.sort((p, q) => p.waiting - q.waiting || p.D.round - q.D.round || (p.D.num || 0) - (q.D.num || 0));
+    for (const cand of cands) {
+      const c = cloneMatches(matches);
+      const D = c.find(x => x.id === cand.D.id);
+      const P = insertBefore(c, D, cand.s, 'W', { t: 'team', id: tid }, { playin: true });
+      let lbGame = null;
+      if (format === 'double') {
+        // Give the play-in loser a spot in the losers bracket so nobody is out after one loss.
+        const r1 = resolve(c);
+        const lb = c.filter(E => E.bracket === 'L' && E.win === null && !E.bye && r1[E.id].status !== 'bye')
+          .sort((p, q) => p.round - q.round || (p.num || 0) - (q.num || 0));
+        let placed = false;
+        for (const E of lb) {
+          for (let s = 0; s < 2 && !placed; s++) {
+            const trial = cloneMatches(c);
+            const TE = trial.find(x => x.id === E.id);
+            insertBefore(trial, TE, s, 'L', { t: 'L', m: P.id }, { playin: true });
+            if (keepsResults(matches, trial)) {
+              c.length = 0;
+              trial.forEach(x => c.push(x));
+              placed = true;
+              lbGame = TE.id;
+            }
+          }
+          if (placed) break;
+        }
+        if (!placed) continue;
+      }
+      if (!keepsResults(matches, c)) continue;
+      renumber(c);
+      return { matches: c, kind: 'playin', game: c.find(x => x.id === P.id).num, opp: cand.x, next: c.find(x => x.id === cand.D.id).num, lbGame: lbGame && c.find(x => x.id === lbGame).num };
+    }
+
+    // 3) Double elimination with the winners bracket finished: enter through the losers bracket.
+    if (format === 'double') {
+      for (const E of matches.filter(m => m.bracket === 'L' && m.win === null && !m.bye)) {
+        const r = res[E.id];
+        for (let s = 0; s < 2; s++) {
+          const x = s ? r.b : r.a;
+          if (!known(x)) continue;
+          const c = cloneMatches(matches);
+          const P = insertBefore(c, c.find(y => y.id === E.id), s, 'L', { t: 'team', id: tid }, { playin: true });
+          if (!keepsResults(matches, c)) continue;
+          renumber(c);
+          return { matches: c, kind: 'lb', game: c.find(y => y.id === P.id).num, opp: x, next: c.find(y => y.id === E.id).num };
+        }
+      }
+    }
+    return null;
+  }
+
+  function addTeamRR(matches, teamIds, tid) {
+    const c = cloneMatches(matches);
+    const maxR = Math.max(0, ...c.map(m => m.round));
+    const used = new Set();
+    let maxNum = Math.max(0, ...c.map(m => m.num || 0));
+    // Play the team that's sitting out in each round.
+    for (let r = 1; r <= maxR; r++) {
+      const playing = new Set(c.filter(m => m.round === r).flatMap(m => m.src.map(s => s.id)));
+      if (playing.has(tid)) continue;
+      const sitter = teamIds.find(id => !playing.has(id) && !used.has(id));
+      if (!sitter) continue;
+      used.add(sitter);
+      const idx = c.filter(m => m.round === r).length;
+      const m = mk('RR', r, idx, [{ t: 'team', id: sitter }, { t: 'team', id: tid }], { late: true, num: ++maxNum });
+      const lastInRound = c.map(x => x.round).lastIndexOf(r);
+      c.splice(lastInRound + 1, 0, m);
+    }
+    // Any teams left: catch-up games in a new round.
+    let idx = 0;
+    teamIds.filter(id => !used.has(id)).forEach(id => {
+      c.push(mk('RR', maxR + 1, idx++, [{ t: 'team', id }, { t: 'team', id: tid }], { late: true, catchup: true, num: ++maxNum }));
+    });
+    return { matches: c, kind: 'rr', games: teamIds.length };
+  }
+
+  function addTeam(format, matches, teamIds, tid) {
+    return format === 'rr' ? addTeamRR(matches, teamIds, tid) : addTeamElim(format, matches, tid);
+  }
+
+  root.Bracket = { BYE, single, double, roundRobin, resolve, champion, downstream, addTeam };
 })(typeof window !== 'undefined' ? window : globalThis);

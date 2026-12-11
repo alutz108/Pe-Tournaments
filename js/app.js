@@ -547,6 +547,7 @@
     return (s.t === 'W' ? 'Winner of Game ' : 'Loser of Game ') + m.num;
   }
   function roundTitle(t, br, round, maxR) {
+    if (br === 'W' && round < 1) return 'Play-in';
     if (br === 'W') {
       const fromEnd = maxR - round;
       if (t.type === 'single') return fromEnd === 0 ? 'Final' : fromEnd === 1 ? 'Semifinals' : fromEnd === 2 ? 'Quarterfinals' : 'Round ' + round;
@@ -582,7 +583,7 @@
     };
     const tie = rr ? `<button class="tie ${m.win === 'T' ? 'on' : ''}" data-act="pick" data-mid="${m.id}" data-side="T">${m.win === 'T' ? 'Tie ✓' : 'Tie'}</button>` : '';
     const right = st === 'done' ? `<button class="undo" data-act="clearResult" data-mid="${m.id}" title="Clear this game">Clear</button>` : st === 'ready' ? '<span class="ready-tag">Ready</span>' : '';
-    return `<div class="match ${st}"><div class="mhead"><span>Game ${m.num}</span>${right}</div>${row(0)}${tie}${row(1)}</div>`;
+    return `<div class="match ${st}"><div class="mhead"><span>Game ${m.num}${m.playin ? ' · Play-in' : m.late ? ' · Late team' : ''}</span>${right}</div>${row(0)}${tie}${row(1)}</div>`;
   }
   const layoutOf = t => t.layout || 'mirror';
   function elimView(t, s, tm) {
@@ -623,8 +624,9 @@
       const cols = [];
       // Losers bracket rounds that are all byes are hidden, so number the visible ones 1, 2, 3...
       const lbVisible = [];
-      for (let r = 1; r <= maxR; r++) if (ms.some(m => m.round === r && !m.bye)) lbVisible.push(r);
-      for (let r = 1; r <= maxR; r++) {
+      const roundsList = [...new Set(ms.map(m => m.round))].sort((a, b) => a - b);
+      roundsList.forEach(r => { if (ms.some(m => m.round === r && !m.bye)) lbVisible.push(r); });
+      for (const r of roundsList) {
         const rm = ms.filter(m => m.round === r).sort((a, b) => a.index - b.index);
         const vis = rm.filter(m => !m.bye);
         let extra = '';
@@ -653,7 +655,7 @@
       const ms = t.matches.filter(m => m.round === r);
       const playing = new Set(ms.flatMap(m => [m.src[0].id, m.src[1].id]));
       const out = t.teams.filter(x => !playing.has(x.id));
-      rounds += `<div class="rr-round"><div class="round-title">Round ${r}</div>${ms.map(m => matchCard(t, m, s.res, tm)).join('')}${out.length ? `<div class="sitout">Sitting out: ${out.map(x => esc(x.name)).join(', ')}</div>` : ''}</div>`;
+      rounds += `<div class="rr-round"><div class="round-title">${ms.some(m => m.catchup) ? 'Catch-up games' : 'Round ' + r}</div>${ms.map(m => matchCard(t, m, s.res, tm)).join('')}${out.length ? `<div class="sitout">Sitting out: ${out.map(x => esc(x.name)).join(', ')}</div>` : ''}</div>`;
     }
     return `
       <div class="rr-layout">
@@ -690,10 +692,11 @@
       </div>` : '';
 
     const rosters = `
-      <details class="panel no-present">
+      <details class="panel no-present" data-remember="rosterOpen" ${ui.rosterOpen ? 'open' : ''}>
         <summary>Teams &amp; players (${t.teams.length})</summary>
+        <p class="hint">Late student? Type their name under their team and press Enter.</p>
         <div class="roster-grid">
-          ${t.teams.map(x => `<div class="roster" style="--c:${x.color}"><input value="${esc(x.name)}" data-change="renameTourTeam" data-team="${x.id}" maxlength="30" aria-label="Team name"><p>${x.members.length ? x.members.map(esc).join(', ') : 'No player list'}</p></div>`).join('')}
+          ${t.teams.map(x => `<div class="roster" style="--c:${x.color}"><input value="${esc(x.name)}" data-change="renameTourTeam" data-team="${x.id}" maxlength="30" aria-label="Team name"><p>${x.members.length ? x.members.map(esc).join(', ') : 'No player list'}</p><input class="add-player" placeholder="+ Add a player" data-enter="addPlayer" data-team="${x.id}" maxlength="40" aria-label="Add a player to ${esc(x.name)}"></div>`).join('')}
         </div>
       </details>`;
 
@@ -719,13 +722,43 @@
             <button class="${layoutOf(t) === 'stacked' ? 'on' : ''}" data-act="setLayout" data-v="stacked">Stacked</button>
           </div>` : ''}
         ${t.type !== 'rr' ? `<label class="check-row" style="margin:0"><input type="checkbox" data-change="toggleFit" ${t.fit !== false ? 'checked' : ''}> Fit to screen</label>` : ''}
+        ${!champ ? '<button class="btn primary" data-act="toggleAddTeam">+ Add late team</button>' : ''}
         <span class="hint" style="margin:0">Picked the wrong team? Tap the other team to switch the winner, or press Undo last pick.</span>
       </div>
+      ${ui.addTeam === t.id && !champ ? addTeamPanel(t) : ''}
       ${banner}
       ${upnext}
       ${t.type === 'rr' ? rrView(t, s, tm) : elimView(t, s, tm)}
       ${t.type !== 'rr' ? '<p class="hint no-present" style="margin-top:4px">Tap the winning team. Scores are optional — enter both and the higher score wins automatically.</p>' : ''}
       ${rosters}`;
+  }
+
+  function addTeamPanel(t) {
+    const d = defaultTeam(t.teams.length);
+    let how;
+    if (t.type === 'rr') how = 'They’ll play the team sitting out in each round, plus catch-up games for anyone else, so they still play everyone.';
+    else if (t.type === 'single') how = 'They take an open spot (a bye) if there is one. Otherwise they play a play-in game against a team that’s waiting for its next game, and the winner takes that spot.';
+    else how = 'They take an open spot (a bye) if there is one. Otherwise they play a play-in game against a team that’s waiting, and the loser of the play-in still drops to the losers bracket, so nobody is out after one loss.';
+    return `
+      <section class="panel add-team no-present">
+        <h2>Add a late team</h2>
+        <p class="hint" style="margin:0 0 12px">${how} Games already played aren’t changed.</p>
+        <div class="form-grid">
+          <div>
+            <label class="label" for="lateName">Team name</label>
+            <input id="lateName" placeholder="${esc(d.name)}" maxlength="30">
+            <p class="hint">Leave blank to use “${esc(d.name)}”, or to name it after the players.</p>
+          </div>
+          <div>
+            <label class="label" for="latePlayers">Players (optional)</label>
+            ${numberedBox('latePlayers', '', 4, 'One name per line')}
+          </div>
+        </div>
+        <div class="row wrap">
+          <button class="btn primary" data-act="addLateTeam">Add team to tournament</button>
+          <button class="btn ghost" data-act="toggleAddTeam">Cancel</button>
+        </div>
+      </section>`;
   }
 
   /* ---------- Backup view ---------- */
@@ -987,6 +1020,53 @@
       m.scores = ['', ''];
       touchTour(t);
     },
+    toggleAddTeam() {
+      const t = curTour();
+      ui.addTeam = ui.addTeam === t.id ? null : t.id;
+      render();
+      if (ui.addTeam) setTimeout(() => { const el = document.getElementById('lateName'); if (el) el.focus(); }, 0);
+    },
+    addLateTeam() {
+      const t = curTour();
+      const players = parseNames(document.getElementById('latePlayers').value).names;
+      const typed = document.getElementById('lateName').value.trim();
+      const d = defaultTeam(t.teams.length);
+      const name = typed || (players.length && players.length <= 3 ? playerTeamName(players, players) : d.name);
+      if (t.teams.some(x => x.name.toLowerCase() === name.toLowerCase())) { toast(`There’s already a team called ${name}.`); return; }
+      const used = new Set(t.teams.map(x => x.color));
+      const color = COLORS.find(c => !used.has(c)) || d.color;
+      const team = { id: uid('t'), name, color, members: players };
+      const r = B.addTeam(t.type, t.matches, t.teams.map(x => x.id), team.id);
+      if (!r) { toast('Too late to add a team: the championship is already set.'); return; }
+      t.teams.push(team);
+      t.matches = r.matches;
+      t.history = []; // the bracket changed shape, so older undo steps no longer apply
+      ui.addTeam = null;
+      touchTour(t);
+      const opp = r.opp && t.teams.find(x => x.id === r.opp);
+      let msg;
+      if (r.kind === 'bye') msg = `${name} takes the open spot and plays ${opp ? opp.name : 'their opponent'} in Game ${r.game}.`;
+      else if (r.kind === 'bye-skip') msg = `${name} takes an open spot and moves straight to the next round.`;
+      else if (r.kind === 'playin') msg = `${name} plays ${opp ? opp.name : 'a waiting team'} in a play-in (Game ${r.game}). The winner goes on to Game ${r.next}.`;
+      else if (r.kind === 'lb') msg = `${name} enters the losers bracket against ${opp ? opp.name : 'a waiting team'} in Game ${r.game}.`;
+      else msg = `${name} was added with ${plural(r.games, 'game')} to play.`;
+      toast(msg);
+      setTimeout(() => {
+        const card = [...document.querySelectorAll('.match .mhead span')].find(sp => sp.textContent === `Game ${r.game}` || sp.textContent.startsWith(`Game ${r.game} ·`));
+        if (card && r.game) { const m = card.closest('.match'); m.classList.add('flash'); m.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); }
+      }, 100);
+    },
+    addPlayer(el) {
+      const t = curTour();
+      const team = t.teams.find(x => x.id === el.dataset.team);
+      const name = el.value.replace(/\s+/g, ' ').trim();
+      if (!team || !name) return;
+      if (t.teams.some(x => x.members.some(m => m.toLowerCase() === name.toLowerCase()))) { toast(`${name} is already on a team.`); return; }
+      team.members.push(name);
+      touchTour(t);
+      toast(`${name} added to ${team.name}.`);
+      setTimeout(() => { const nx = document.querySelector(`.add-player[data-team="${team.id}"]`); if (nx) nx.focus(); }, 0);
+    },
     undoLast() {
       const t = curTour();
       const snap = t && t.history && t.history.pop();
@@ -1129,6 +1209,10 @@
     if (e.key === 'Escape' && document.body.classList.contains('present')) actions.exitPresent();
   });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('present'); });
+  document.addEventListener('toggle', e => {
+    const el = e.target;
+    if (el.dataset && el.dataset.remember) ui[el.dataset.remember] = el.open;
+  }, true);
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', e => { if (e.key === STORE_KEY) { state = load(); render(); } });
 

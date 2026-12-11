@@ -15,6 +15,7 @@ A simple web app for PE classes: enter class rosters, make random teams, and run
 - **Two layouts for double elimination** — side by side (losers bracket on the right, meeting in the middle for the championship) or stacked.
 - **Fix mistakes** — tap the other team to switch a winner, or press **Undo last pick**.
 - **Team names** — fun names ("Red Rockets") or player names ("Jordan/Bustin").
+- **Late arrivals** — add a late team to a tournament already in progress (it fills an open spot or plays a play-in game, and games already played stay the same), or add a late student to an existing team.
 - **Byes** are handled automatically for any number of teams (2–64).
 - **Big tap targets** — tap the winning team, or type both scores and the higher score wins.
 - **Present mode** — full-screen bracket for a projector or TV in the gym.
