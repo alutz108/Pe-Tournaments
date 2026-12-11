@@ -533,3 +533,22 @@ body.present .kname { font-size: 38px; }
 body.present .koc-team { min-height: 170px; }
 @media (max-width: 900px) { .koc-grid { grid-template-columns: 1fr; } .koc-courts { grid-template-columns: 1fr; } }
 .court-name small { display: block; margin-left: 0; margin-top: 2px; }
+
+/* Free-flow King of the Court */
+.court-prompt { color: #c9d2e3; font-weight: 700; margin: 12px 0 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .05em; }
+.king { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #fff; border-radius: 14px; padding: 14px 16px; border-left: 12px solid var(--c); }
+.king .crown { font-size: 30px; }
+.king .kname { flex: 1; }
+.chal-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.chal {
+  border: 0; border-left: 7px solid var(--c); background: #24365f; color: #fff; border-radius: 10px;
+  padding: 10px 14px; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; min-height: 48px;
+}
+.chal:hover { background: #2f4677; box-shadow: 0 0 0 2px var(--accent-2); }
+.btn.light { color: #fff; border-color: rgba(255,255,255,.5); }
+.btn.light:hover { background: rgba(255,255,255,.1); }
+.link-btn.light { color: #9fb0cc; }
+.link-btn.light:hover { color: #fff; }
+.koc-grid.two { grid-template-columns: minmax(340px, 1.5fr) minmax(260px, 1fr); }
+body.present .chal { font-size: 20px; min-height: 58px; }
+@media (max-width: 900px) { .koc-grid.two { grid-template-columns: 1fr; } }

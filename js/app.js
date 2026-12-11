@@ -391,7 +391,7 @@
 
   /* ---------- Tournaments list + new form ---------- */
   function newDefaults() {
-    return { name: '', type: 'single', typed: '', random: true, courts: state.lastCourts != null ? state.lastCourts : 2, pools: 2, advance: 2, ptype: 'single', twice: false, kocMax: 0 };
+    return { name: '', type: 'single', typed: '', random: true, courts: state.lastCourts != null ? state.lastCourts : 2, pools: 2, advance: 2, ptype: 'single', twice: false, kocMax: 0, kocFlow: 'free' };
   }
   function defaultNewT() {
     const q = state.quick;
@@ -445,9 +445,11 @@
         <div class="opt"><span class="tools-label">Each team plays the others</span>${seg('twice', [[false, 'Once'], [true, 'Twice']])}</div>
         <p class="hint">Play the season over as many classes as you like. When you’re ready, pick how many teams make the playoffs.</p>`;
     } else if (nt.type === 'koc') {
+      const free = (nt.kocFlow || 'free') === 'free';
       html = `
-        <div class="opt"><span class="tools-label">Max wins in a row</span>${seg('kocMax', [[0, 'No limit'], [2, '2'], [3, '3'], [4, '4'], [5, '5']])}</div>
-        <p class="hint">With a limit, a team that wins that many in a row goes to the back of the line so others get a turn.</p>`;
+        <div class="opt"><span class="tools-label">How teams move</span>${seg('kocFlow', [['free', 'Free flow: challengers pick any court'], ['line', 'Take turns in one line']])}</div>
+        <p class="hint">${free ? 'Each court has a king. Everyone else goes to whatever court they want and challenges. Every win counts, and you can seed a playoff from the leaderboard.' : 'Winners stay on, losers go to the back of one shared line, and the next team in line comes on.'}</p>
+        <div class="opt"><span class="tools-label">Max wins in a row</span>${seg('kocMax', [[0, 'No limit'], [3, '3'], [5, '5'], [7, '7']])}</div>`;
     }
     return html ? `<div class="format-opts">${html}</div>` : '';
   }
@@ -478,7 +480,7 @@
       ['rr', 'Round Robin', 'Everyone plays everyone. Standings decide the winner. Best for 3–8 teams.'],
       ['pools', 'Pool Play + Bracket', 'Small round robin groups first, then the top teams play a playoff bracket.'],
       ['season', 'Season', 'A schedule played over several classes with standings, then playoffs.'],
-      ['koc', 'King of the Court', 'Winners stay on, losers go to the back of the line. Most wins takes the crown.'],
+      ['koc', 'King of the Court', 'Kings hold each court, challengers move court to court. Count wins, then seed a playoff.'],
     ].map(([v, title, d]) => `
       <button class="type-card ${nt.type === v ? 'on' : ''}" data-act="setType" data-v="${v}">
         <strong>${title}</strong><span>${d}</span>${n >= 2 ? `<em>${plural(n, 'team')} → ${gamesText(v, n, nt)}</em>` : ''}
@@ -516,7 +518,7 @@
       </section>`;
   }
   function summarize(t) {
-    if (t.type === 'koc') {
+    if (t.type === 'koc' && !t.playoff) {
       const board = kocBoard(t);
       const n = t.koc.games.length;
       return { res: {}, total: n, done: n, champ: t.koc.ended && board.length && board[0].w ? board[0].team.id : null };
@@ -533,7 +535,7 @@
     });
     let champ = null;
     if (t.type === 'rr') { if (total && done === total) champ = standings(t, res)[0].team.id; }
-    else if (t.type === 'pools' || t.type === 'season') champ = t.playoff ? B.champion(t.playoff.type, t.playoff.matches, res) : null;
+    else if (t.type === 'pools' || t.type === 'season' || t.type === 'koc') champ = t.playoff ? B.champion(t.playoff.type, t.playoff.matches, res) : null;
     else champ = B.champion(t.type, t.matches, res);
     return { res, total, done, champ };
   }
@@ -584,7 +586,7 @@
   /* Courts: each game that's ready to play gets a court; when it finishes, the next ready game takes that court. */
   const courtCount = t => t.courts || 0;
   function assignCourts(t) {
-    if (t.type === 'koc') return;
+    if (t.type === 'koc' && !t.playoff) return;
     const C = courtCount(t);
     const list = allMatches(t);
     const res = B.resolve(list);
@@ -625,13 +627,25 @@
 
   /* King of the Court: winners stay, losers go to the back of the line. */
   function kocCourts(t) { return Math.max(1, Math.min(t.courts || 1, Math.floor(t.teams.length / 2))); }
-  function kocInit(t, ids, maxStreak) {
-    t.koc = { queue: ids.slice(), on: [], games: [], streak: {}, best: {}, maxStreak: maxStreak || 0, ended: false };
+  const kocFree = t => !!(t.koc && t.koc.flow === 'free');
+  function kocInit(t, ids, maxStreak, flow) {
+    t.koc = { flow: flow || 'free', queue: ids.slice(), on: [], games: [], streak: {}, best: {}, maxStreak: maxStreak || 0, ended: false };
+    if (kocFree(t)) {
+      // Free flow: start with random kings on each court; everyone else picks a court to challenge.
+      const C = kocCourts(t);
+      t.koc.on = ids.slice(0, C).map(id => [id, null]);
+      t.koc.queue = [];
+    }
     kocFill(t);
   }
   function kocFill(t) {
     const k = t.koc;
     const C = kocCourts(t);
+    if (kocFree(t)) {
+      while (k.on.length > C) k.on.pop();
+      while (k.on.length < C) k.on.push([null, null]);
+      return;
+    }
     while (k.on.length > C) { const g = k.on.pop(); k.queue.unshift(...g.filter(Boolean)); }
     while (k.on.length < C) k.on.push([null, null]);
     k.on.forEach(g => { for (let s = 0; s < 2; s++) if (!g[s] && k.queue.length) g[s] = k.queue.shift(); });
@@ -639,6 +653,8 @@
   function kocBoard(t) {
     const k = t.koc;
     const rows = new Map(t.teams.map(team => [team.id, { team, w: 0, l: 0, best: k.best[team.id] || 0 }]));
+    rows.forEach(r => (r.gp = 0));
+    k.games.forEach(g => { [g.a, g.b].forEach(id => { if (rows.get(id)) rows.get(id).gp++; }); });
     k.games.forEach(g => {
       const loser = g.w === g.a ? g.b : g.a;
       if (rows.get(g.w)) rows.get(g.w).w++;
@@ -888,35 +904,98 @@
           </div>
         </div>
         ${elimView(V, s, tm)}
-        <h2 class="group-title">${t.type === 'season' ? 'Regular season' : 'Pool play'}</h2>`;
+        <h2 class="group-title">${t.type === 'season' ? 'Regular season' : t.type === 'koc' ? 'King of the Court results' : 'Pool play'}</h2>`;
     }
-    const pool = t.matches;
-    const left = pool.filter(m => s.res[m.id].status !== 'done').length;
-    const maxAdv = t.type === 'season' ? t.teams.length : Math.min(...t.pools.map(p => p.teamIds.length));
-    const total = t.type === 'season' ? t.advance : t.advance * t.pools.length;
+    const koc = t.type === 'koc';
+    if (koc && !t.advance) t.advance = Math.min(4, t.teams.length);
+    const whole = t.type === 'season' || koc;
+    const left = koc ? 0 : t.matches.filter(m => s.res[m.id].status !== 'done').length;
+    const maxAdv = whole ? t.teams.length : Math.min(...t.pools.map(p => p.teamIds.length));
+    const total = whole ? t.advance : t.advance * t.pools.length;
     return `
       <section class="panel playoff-setup no-present">
         <h2>Playoffs</h2>
-        <div class="opt"><span class="tools-label">${t.type === 'season' ? 'Teams that make the playoffs' : 'Teams that advance from each pool'}</span>
+        ${koc ? '<p class="hint" style="margin:0 0 12px">Seed a playoff bracket from the leaderboard: most wins is the #1 seed (ties go to fewer losses).</p>' : ''}
+        <div class="opt"><span class="tools-label">${whole ? 'Teams that make the playoffs' : 'Teams that advance from each pool'}</span>
           <div class="stepper small"><button data-act="advStep" data-d="-1" aria-label="Fewer">−</button><output>${t.advance}</output><button data-act="advStep" data-d="1" aria-label="More">+</button></div>
           <span class="hint">${plural(total, 'team')} in the playoff bracket${t.advance >= maxAdv && t.type !== 'season' ? ' (everyone)' : ''}</span></div>
         <div class="opt"><span class="tools-label">Bracket</span>
           <div class="seg small"><button class="${t.playoffType !== 'double' ? 'on' : ''}" data-act="setPtype" data-v="single">Single elimination</button><button class="${t.playoffType === 'double' ? 'on' : ''}" data-act="setPtype" data-v="double">Double elimination</button></div></div>
         <div class="row wrap">
           <button class="btn primary" data-act="startPlayoffs">Start playoffs</button>
-          <span class="hint" style="margin:0">${left ? `${plural(left, 'game')} still to play${t.type === 'season' ? ' in the season' : ' in pool play'}.` : 'All games played. Ready for the playoffs!'}</span>
+          <span class="hint" style="margin:0">${koc ? 'King of the Court stops when the playoffs start.' : left ? `${plural(left, 'game')} still to play${t.type === 'season' ? ' in the season' : ' in pool play'}.` : 'All games played. Ready for the playoffs!'}</span>
         </div>
       </section>`;
+  }
+
+  function kocFreeCourt(t, tm, g, i, kings) {
+    const k = t.koc;
+    const king = g[0] && tm[g[0]];
+    const locked = k.ended || t.playoff;
+    const pick = ui.kocPick && ui.kocPick.court === i && tm[ui.kocPick.team] ? tm[ui.kocPick.team] : null;
+    const chipBtn = (team, act, extra) => `<button class="chal" style="--c:${team.color}" data-act="${act}" data-court="${i}" data-team="${team.id}" ${extra || ''}>${esc(team.name)}</button>`;
+    let body;
+    if (!king) {
+      body = `<p class="court-prompt">No king yet. Tap a team to put them on this court.</p>
+        <div class="chal-grid">${t.teams.filter(x => !kings.has(x.id)).map(x => chipBtn(x, 'kocSetKing')).join('')}</div>`;
+    } else if (pick) {
+      body = `<p class="court-prompt">Who won?</p>
+        <div class="koc-match">
+          <button class="koc-team" style="--c:${king.color}" data-act="kocResult" data-court="${i}" data-side="0"><span class="kname">${esc(king.name)}</span><span class="streak">👑 King</span></button>
+          <div class="vs">VS</div>
+          <button class="koc-team" style="--c:${pick.color}" data-act="kocResult" data-court="${i}" data-side="1"><span class="kname">${esc(pick.name)}</span><span class="streak">Challenger</span></button>
+        </div>
+        <div class="row"><button class="btn ghost small light" data-act="kocPickCancel">Cancel</button></div>`;
+    } else {
+      const st = k.streak[king.id] || 0;
+      body = `
+        <div class="king" style="--c:${king.color}">
+          <span class="crown">👑</span><span class="kname">${esc(king.name)}</span>
+          <span class="streak">${st ? `${st >= 2 ? '🔥 ' : ''}${st} win${st === 1 ? '' : 's'} in a row` : 'New king'}</span>
+        </div>
+        ${locked ? '' : `<p class="court-prompt">Who’s challenging?</p>
+        <div class="chal-grid">${t.teams.filter(x => !kings.has(x.id)).map(x => chipBtn(x, 'kocPick')).join('')}</div>
+        <div class="row"><button class="link-btn light" data-act="kocClearKing" data-court="${i}">Change king</button></div>`}`;
+    }
+    return `<div class="koc-court"><div class="court-name">Court ${i + 1}</div>${body}</div>`;
   }
 
   function kocView(t, s, tm) {
     const k = t.koc;
     const board = kocBoard(t);
+    const free = kocFree(t);
+    const kings = new Set(k.on.map(g => g[0]).filter(Boolean));
+    if (free) {
+      const rows = board.map((r, i) => `<tr class="${i === 0 && r.w ? 'lead' : ''} ${!t.playoff && t.advance && i < t.advance ? 'adv' : ''} ${!t.playoff && t.advance && i === t.advance - 1 ? 'cutline' : ''}"><td class="rank">${i + 1}</td><td class="tn">${pill(r.team)}${kings.has(r.team.id) && !t.playoff ? ' 👑' : ''}</td><td class="pts">${r.w}</td><td>${r.l}</td><td>${r.gp}</td><td>${r.best ? '🔥 ' + r.best : '–'}</td></tr>`).join('');
+      const recent = k.games.slice(-10).reverse().map(g => {
+        const loser = g.w === g.a ? g.b : g.a;
+        return `<li><strong>${esc(tm[g.w] ? tm[g.w].name : '?')}</strong> beat ${esc(tm[loser] ? tm[loser].name : '?')} <small>Court ${g.court}</small></li>`;
+      }).join('');
+      return `
+        ${t.playoff ? playoffSection(t, s, tm) : ''}
+        ${!k.ended && !t.playoff ? `<p class="hint koc-help">Kids pick any court to challenge. Tap the challenging team, then tap who won. The winner is king of that court and gets a win.${k.maxStreak ? ` A king who wins ${k.maxStreak} in a row steps off so a new king can take over.` : ''}</p>` : ''}
+        ${t.playoff ? '' : `<div class="koc-courts">${k.on.map((g, i) => kocFreeCourt(t, tm, g, i, kings)).join('')}</div>`}
+        <div class="koc-grid two">
+          <section class="panel standings"><h2>Leaderboard</h2>
+            <table><thead><tr><th></th><th style="text-align:left">Team</th><th>Wins</th><th>Losses</th><th>Games</th><th>Best streak</th></tr></thead><tbody>${rows}</tbody></table>
+            ${!t.playoff && t.advance ? `<p class="hint"><span class="adv-key"></span> Top ${t.advance} make the playoffs.</p>` : ''}
+          </section>
+          <section class="panel"><h2>Recent games</h2>${recent ? `<ul class="log">${recent}</ul>` : '<p class="muted">No games yet.</p>'}</section>
+        </div>
+        ${t.playoff ? '' : `
+        <div class="row wrap no-present" style="margin-top:18px">
+          <span class="tools-label">Max wins in a row</span>
+          <div class="seg small">${[[0, 'No limit'], [3, '3'], [5, '5'], [7, '7']].map(([v, l]) => `<button class="${(k.maxStreak || 0) === v ? 'on' : ''}" data-act="kocMax" data-v="${v}">${l}</button>`).join('')}</div>
+          <span class="spacer"></span>
+          ${k.ended ? '<button class="btn ghost" data-act="kocEnd" data-v="0">Keep playing</button>' : '<button class="btn ghost" data-act="kocEnd" data-v="1">End without playoffs (most wins is champion)</button>'}
+        </div>
+        ${playoffSection(t, s, tm)}`}`;
+    }
     const courts = k.on.map((g, i) => {
       const side = sd => {
         const team = tm[g[sd]];
         const st = k.streak[g[sd]] || 0;
-        return `<button class="koc-team" style="--c:${team.color}" data-act="kocWin" data-court="${i}" data-side="${sd}" ${k.ended ? 'disabled' : ''}>
+        return `<button class="koc-team" style="--c:${team.color}" data-act="kocWin" data-court="${i}" data-side="${sd}" ${k.ended || t.playoff ? 'disabled' : ''}>
           <span class="kname">${esc(team.name)}</span>
           ${st ? `<span class="streak">${st >= 2 ? '🔥 ' : ''}${st} win${st === 1 ? '' : 's'} in a row</span>` : '<span class="streak muted">Challenger</span>'}
         </button>`;
@@ -934,8 +1013,9 @@
       return `<li><strong>${esc(tm[g.w] ? tm[g.w].name : '?')}</strong> beat ${esc(tm[loser] ? tm[loser].name : '?')} <small>Court ${g.court}</small></li>`;
     }).join('');
     return `
-      ${!k.ended ? `<p class="hint koc-help">Tap the team that won. The winner stays on and the loser goes to the back of the line.${k.maxStreak ? ` After ${k.maxStreak} wins in a row, a team goes to the back of the line too.` : ''}</p>` : ''}
-      <div class="koc-courts">${courts}</div>
+      ${t.playoff ? playoffSection(t, s, tm) : ''}
+      ${!k.ended && !t.playoff ? `<p class="hint koc-help">Tap the team that won. The winner stays on and the loser goes to the back of the line.${k.maxStreak ? ` After ${k.maxStreak} wins in a row, a team goes to the back of the line too.` : ''}</p>` : ''}
+      ${t.playoff ? '' : `<div class="koc-courts">${courts}</div>`}
       <div class="koc-grid">
         <section class="panel"><h2>Next in line</h2>${queue}</section>
         <section class="panel standings"><h2>Leaderboard</h2>
@@ -943,11 +1023,13 @@
         </section>
         <section class="panel"><h2>Recent games</h2>${recent ? `<ul class="log">${recent}</ul>` : '<p class="muted">No games yet.</p>'}</section>
       </div>
+      ${t.playoff ? '' : `
       <div class="row wrap no-present" style="margin-top:18px">
         ${k.ended ? '<button class="btn" data-act="kocEnd" data-v="0">Keep playing</button>' : '<button class="btn" data-act="kocEnd" data-v="1">End session &amp; crown the champion</button>'}
         <span class="tools-label" style="margin-left:10px">Max wins in a row</span>
         <div class="seg small">${[[0, 'No limit'], [2, '2'], [3, '3'], [4, '4'], [5, '5']].map(([v, l]) => `<button class="${(k.maxStreak || 0) === v ? 'on' : ''}" data-act="kocMax" data-v="${v}">${l}</button>`).join('')}</div>
-      </div>`;
+      </div>
+      ${playoffSection(t, s, tm)}`}`;
   }
 
   function viewTournament(id) {
@@ -959,11 +1041,11 @@
     const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
     const champ = s.champ ? tm[s.champ] : null;
 
-    const upnext = !champ && t.type !== 'koc' ? courtsStrip(t, s, tm) : '';
+    const upnext = !champ && (t.type !== 'koc' || t.playoff) ? courtsStrip(t, s, tm) : '';
 
     const banner = champ ? `
       <div class="champ" style="--c:${champ.color}">${TROPHY}
-        <div><small>${t.type === 'koc' ? 'King of the Court · most wins' : 'Champion' + (t.type === 'rr' ? ' · best record' : '')}</small><strong>${esc(champ.name)}</strong>${champ.members.length ? `<span>${champ.members.map(esc).join(', ')}</span>` : ''}</div>
+        <div><small>${t.type === 'koc' && !t.playoff ? 'King of the Court · most wins' : 'Champion' + (t.type === 'rr' ? ' · best record' : '')}</small><strong>${esc(champ.name)}</strong>${champ.members.length ? `<span>${champ.members.map(esc).join(', ')}</span>` : ''}</div>
       </div>` : '';
 
     const rosters = `
@@ -986,7 +1068,7 @@
           <button class="btn ghost" data-act="exportTour">Export</button>
         </div>
       </div>
-      ${t.type === 'koc' ? `<div class="t-progress"><span>${plural(s.done, 'game')} played</span></div>` : `<div class="t-progress"><div class="progress ${champ ? 'full' : ''}"><span style="width:${champ ? 100 : pct}%"></span></div><span>${s.done} of ${s.total} games played${(t.type === 'pools' || t.type === 'season') && !t.playoff ? (t.type === 'season' ? ' this season' : ' in pool play') : ''}</span></div>`}
+      ${t.type === 'koc' && !t.playoff ? `<div class="t-progress"><span>${plural(s.done, 'game')} played</span></div>` : `<div class="t-progress"><div class="progress ${champ ? 'full' : ''}"><span style="width:${champ ? 100 : pct}%"></span></div><span>${s.done} of ${s.total} games played${(t.type === 'pools' || t.type === 'season') && !t.playoff ? (t.type === 'season' ? ' this season' : ' in pool play') : ''}</span></div>`}
       <div class="t-tools">
         <button class="btn undo-last" data-act="undoLast" ${(t.history || []).length ? '' : 'disabled'} title="Take back the last result you entered">↶ Undo last pick</button>
         ${t.type === 'double' ? `
@@ -997,22 +1079,22 @@
           </div>` : ''}
         ${['single', 'double'].includes(t.type) || t.playoff ? `<label class="check-row" style="margin:0"><input type="checkbox" data-change="toggleFit" ${t.fit !== false ? 'checked' : ''}> Fit to screen</label>` : ''}
         <span class="tools-label">Courts</span>
-        <div class="stepper small"><button data-act="courtStep" data-d="-1" aria-label="Fewer courts">−</button><output>${t.type === 'koc' ? kocCourts(t) : courtCount(t) || 'Off'}</output><button data-act="courtStep" data-d="1" aria-label="More courts">+</button></div>
+        <div class="stepper small"><button data-act="courtStep" data-d="-1" aria-label="Fewer courts">−</button><output>${t.type === 'koc' && !t.playoff ? kocCourts(t) : courtCount(t) || 'Off'}</output><button data-act="courtStep" data-d="1" aria-label="More courts">+</button></div>
         ${!champ ? '<button class="btn primary" data-act="toggleAddTeam">+ Add late team</button>' : ''}
-        <span class="hint" style="margin:0">${t.type === 'koc' ? 'Picked the wrong team? Press Undo last pick.' : 'Picked the wrong team? Tap the other team to switch the winner, or press Undo last pick.'}</span>
+        <span class="hint" style="margin:0">${t.type === 'koc' && !t.playoff ? 'Picked the wrong team? Press Undo last pick.' : 'Picked the wrong team? Tap the other team to switch the winner, or press Undo last pick.'}</span>
       </div>
       ${ui.addTeam === t.id && !champ ? addTeamPanel(t) : ''}
       ${banner}
       ${upnext}
       ${t.type === 'koc' ? kocView(t, s, tm) : t.type === 'rr' ? rrView(t, s, tm) : (t.type === 'pools' || t.type === 'season') ? poolsView(t, s, tm) : elimView(t, s, tm)}
-      ${t.type !== 'koc' ? '<p class="hint no-present" style="margin-top:4px">Tap the winning team. Scores are optional — enter both and the higher score wins automatically.</p>' : ''}
+      ${t.type !== 'koc' || t.playoff ? '<p class="hint no-present" style="margin-top:4px">Tap the winning team. Scores are optional — enter both and the higher score wins automatically.</p>' : ''}
       ${rosters}`;
   }
 
   function addTeamPanel(t) {
     const d = defaultTeam(t.teams.length);
     let how;
-    if (t.type === 'koc') how = 'They join the back of the line and play when it’s their turn.';
+    if (t.type === 'koc' && !t.playoff) how = kocFree(t) ? 'They can start challenging any court right away.' : 'They join the back of the line and play when it’s their turn.';
     else if ((t.type === 'pools' || t.type === 'season') && !t.playoff) how = t.type === 'pools' ? 'They join the smallest pool and get games against every team in it.' : 'They get a game against every team in the season.';
     else if (t.type === 'rr') how = 'They’ll play the team sitting out in each round, plus catch-up games for anyone else, so they still play everyone.';
     else if (t.type === 'single') how = 'They take an open spot (a bye) if there is one. Otherwise they play a play-in game against a team that’s waiting for its next game, and the winner takes that spot.';
@@ -1291,7 +1373,7 @@
       if (nt.type === 'double') t.matches = B.double(ids).matches;
       else if (nt.type === 'rr') t.matches = B.roundRobin(ids).matches;
       else if (nt.type === 'single') t.matches = B.single(ids).matches;
-      else if (nt.type === 'koc') { t.courts = Math.max(1, nt.courts || 1); kocInit(t, ids, nt.kocMax); }
+      else if (nt.type === 'koc') { t.courts = Math.max(1, nt.courts || 1); t.advance = Math.min(4, ids.length); t.playoffType = 'single'; kocInit(t, ids, nt.kocMax, nt.kocFlow || 'free'); }
       else if (nt.type === 'pools') {
         const P = Math.max(1, Math.min(nt.pools, Math.floor(ids.length / 2)));
         const groups = Array.from({ length: P }, () => []);
@@ -1360,9 +1442,9 @@
       const color = COLORS.find(c => !used.has(c)) || d.color;
       const team = { id: uid('t'), name, color, members: players };
       let r;
-      if (t.type === 'koc') {
+      if (t.type === 'koc' && !t.playoff) {
         t.teams.push(team);
-        t.koc.queue.push(team.id);
+        if (!kocFree(t)) t.koc.queue.push(team.id);
         kocFill(t);
         r = { kind: 'koc' };
       } else if ((t.type === 'pools' || t.type === 'season') && !t.playoff) {
@@ -1393,7 +1475,7 @@
       else if (r.kind === 'bye-skip') msg = `${name} takes an open spot and moves straight to the next round.`;
       else if (r.kind === 'playin') msg = `${name} plays ${opp ? opp.name : 'a waiting team'} in a play-in (Game ${r.game}). The winner goes on to Game ${r.next}.`;
       else if (r.kind === 'lb') msg = `${name} enters the losers bracket against ${opp ? opp.name : 'a waiting team'} in Game ${r.game}.`;
-      else if (r.kind === 'koc') msg = `${name} joined the back of the line.`;
+      else if (r.kind === 'koc') msg = kocFree(t) ? `${name} is in! They can challenge any court.` : `${name} joined the back of the line.`;
       else msg = `${name} was added${r.poolName ? ' to Pool ' + r.poolName : ''} with ${plural(r.games, 'game')} to play.`;
       toast(msg);
       setTimeout(() => {
@@ -1422,7 +1504,7 @@
     setLayout(el) { const t = curTour(); t.layout = el.dataset.v; touchTour(t); },
     courtStep(el) {
       const t = curTour();
-      if (t.type === 'koc') {
+      if (t.type === 'koc' && !t.playoff) {
         t.courts = Math.max(1, Math.min(Math.floor(t.teams.length / 2), kocCourts(t) + Number(el.dataset.d)));
         kocFill(t);
       } else t.courts = Math.max(0, Math.min(12, courtCount(t) + Number(el.dataset.d)));
@@ -1431,8 +1513,9 @@
     },
     advStep(el) {
       const t = curTour();
-      const max = t.type === 'season' ? t.teams.length : Math.min(...t.pools.map(p => p.teamIds.length));
-      t.advance = Math.max(t.type === 'season' ? 2 : 1, Math.min(max, t.advance + Number(el.dataset.d)));
+      const whole = t.type === 'season' || t.type === 'koc';
+      const max = whole ? t.teams.length : Math.min(...t.pools.map(p => p.teamIds.length));
+      t.advance = Math.max(whole ? 2 : 1, Math.min(max, (t.advance || Math.min(4, t.teams.length)) + Number(el.dataset.d)));
       if (t.type === 'pools' && t.advance * t.pools.length < 2) t.advance = 2;
       touchTour(t);
     },
@@ -1440,10 +1523,12 @@
     startPlayoffs() {
       const t = curTour();
       const s = summarize(t);
-      const left = t.matches.filter(m => s.res[m.id].status !== 'done').length;
+      const left = t.type === 'koc' ? 0 : t.matches.filter(m => s.res[m.id].status !== 'done').length;
       if (left && !confirm(`${plural(left, 'game')} haven’t been played yet. Start the playoffs anyway?`)) return;
+      if (!t.advance) t.advance = Math.min(4, t.teams.length);
       let seeds;
-      if (t.type === 'season') seeds = standingsFor(t.teams, t.matches, s.res).slice(0, t.advance).map(r => r.team.id);
+      if (t.type === 'koc') seeds = kocBoard(t).slice(0, t.advance).map(r => r.team.id);
+      else if (t.type === 'season') seeds = standingsFor(t.teams, t.matches, s.res).slice(0, t.advance).map(r => r.team.id);
       else {
         const tables = t.pools.map(p => standingsFor(t.teams.filter(x => p.teamIds.includes(x.id)), t.matches.filter(m => m.pool === p.name), s.res));
         seeds = [];
@@ -1452,7 +1537,7 @@
       }
       if (seeds.length < 2) { toast('At least 2 teams need to make the playoffs.'); return; }
       const built = t.playoffType === 'double' ? B.double(seeds) : B.single(seeds);
-      const offset = Math.max(0, ...t.matches.map(m => m.num || 0));
+      const offset = Math.max(0, ...(t.matches || []).map(m => m.num || 0));
       built.matches.forEach(m => { if (m.num) m.num += offset; });
       t.playoff = { type: t.playoffType === 'double' ? 'double' : 'single', matches: built.matches };
       touchTour(t);
@@ -1499,6 +1584,47 @@
         if (team) { celebrate([team.color]); toast(`👑 ${team.name} is King of the Court!`); }
       }
     },
+    kocPick(el) { ui.kocPick = { court: Number(el.dataset.court), team: el.dataset.team }; render(); },
+    kocPickCancel() { ui.kocPick = null; render(); },
+    kocSetKing(el) {
+      const t = curTour();
+      snapshot(t);
+      t.koc.on[Number(el.dataset.court)] = [el.dataset.team, null];
+      t.koc.streak[el.dataset.team] = 0;
+      touchTour(t);
+    },
+    kocClearKing(el) {
+      const t = curTour();
+      snapshot(t);
+      t.koc.on[Number(el.dataset.court)] = [null, null];
+      ui.kocPick = null;
+      touchTour(t);
+    },
+    kocResult(el) {
+      const t = curTour();
+      const k = t.koc;
+      const i = Number(el.dataset.court);
+      const king = k.on[i] && k.on[i][0];
+      const chal = ui.kocPick && ui.kocPick.court === i ? ui.kocPick.team : null;
+      if (!king || !chal) return;
+      snapshot(t);
+      const w = Number(el.dataset.side) === 0 ? king : chal;
+      const l = w === king ? chal : king;
+      k.games.push({ a: king, b: chal, w, court: i + 1, at: Date.now() });
+      k.streak[w] = (k.streak[w] || 0) + 1;
+      k.streak[l] = 0;
+      k.best[w] = Math.max(k.best[w] || 0, k.streak[w]);
+      k.on[i] = [w, null];
+      ui.kocPick = null;
+      const team = t.teams.find(x => x.id === w);
+      if (k.maxStreak && k.streak[w] >= k.maxStreak) {
+        k.on[i] = [null, null];
+        k.streak[w] = 0;
+        toast(`${team.name} won ${k.maxStreak} in a row and steps off. Pick a new king for Court ${i + 1}.`);
+      } else toast(`${team.name} ${w === king ? 'holds' : 'takes'} Court ${i + 1}!`);
+      touchTour(t);
+    },
+    kocFlow(el) { ui.newT.kocFlow = el.dataset.v; render(); },
     kocMax(el) { const t = curTour(); t.koc.maxStreak = Number(el.dataset.v); touchTour(t); },
     present() {
       document.body.classList.add('present');
