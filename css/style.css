@@ -552,3 +552,28 @@ body.present .koc-team { min-height: 170px; }
 .koc-grid.two { grid-template-columns: minmax(340px, 1.5fr) minmax(260px, 1fr); }
 body.present .chal { font-size: 20px; min-height: 58px; }
 @media (max-width: 900px) { .koc-grid.two { grid-template-columns: 1fr; } }
+
+/* Win counter (King of the Court) */
+.win-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-top: 12px; }
+.win-tile { position: relative; }
+.win-add {
+  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 12px 14px;
+  background: #fff; border: 1px solid var(--line); border-top: 12px solid var(--c); border-radius: 16px;
+  box-shadow: var(--shadow); cursor: pointer; font: inherit; color: var(--ink); transition: transform .08s, box-shadow .15s;
+}
+.win-add:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
+.win-add:active:not(:disabled) { transform: scale(.97); }
+.win-add:disabled { cursor: default; }
+.win-add.bump .wt-count { animation: bump .45s ease; }
+@keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); color: var(--accent); } 100% { transform: scale(1); } }
+.wt-name { font-family: var(--head); font-weight: 800; font-size: 22px; text-transform: uppercase; line-height: 1.05; text-align: center; }
+.wt-count { font-family: var(--head); font-weight: 800; font-size: 64px; line-height: 1; margin-top: 4px; }
+.wt-label { color: var(--muted); font-weight: 600; font-size: 14px; }
+.wt-plus { margin-top: 10px; background: var(--accent); color: #fff; border-radius: 10px; padding: 8px 18px; font-family: var(--head); font-weight: 800; font-size: 18px; text-transform: uppercase; letter-spacing: .05em; }
+.win-minus {
+  position: absolute; top: 18px; right: 8px; width: 40px; height: 34px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--soft); color: var(--muted); font-weight: 800; font-size: 15px; cursor: pointer;
+}
+.win-minus:hover { background: #fef3f2; color: #b42318; border-color: #e7b4ae; }
+body.present .wt-count { font-size: 84px; }
+body.present .wt-name { font-size: 28px; }
