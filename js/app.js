@@ -694,9 +694,8 @@
     const rosters = `
       <details class="panel no-present" data-remember="rosterOpen" ${ui.rosterOpen ? 'open' : ''}>
         <summary>Teams &amp; players (${t.teams.length})</summary>
-        <p class="hint">Late student? Type their name under their team and press Enter.</p>
         <div class="roster-grid">
-          ${t.teams.map(x => `<div class="roster" style="--c:${x.color}"><input value="${esc(x.name)}" data-change="renameTourTeam" data-team="${x.id}" maxlength="30" aria-label="Team name"><p>${x.members.length ? x.members.map(esc).join(', ') : 'No player list'}</p><input class="add-player" placeholder="+ Add a player" data-enter="addPlayer" data-team="${x.id}" maxlength="40" aria-label="Add a player to ${esc(x.name)}"></div>`).join('')}
+          ${t.teams.map(x => `<div class="roster" style="--c:${x.color}"><input value="${esc(x.name)}" data-change="renameTourTeam" data-team="${x.id}" maxlength="30" aria-label="Team name"><p>${x.members.length ? x.members.map(esc).join(', ') : 'No player list'}</p></div>`).join('')}
         </div>
       </details>`;
 
@@ -1055,17 +1054,6 @@
         const card = [...document.querySelectorAll('.match .mhead span')].find(sp => sp.textContent === `Game ${r.game}` || sp.textContent.startsWith(`Game ${r.game} ·`));
         if (card && r.game) { const m = card.closest('.match'); m.classList.add('flash'); m.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); }
       }, 100);
-    },
-    addPlayer(el) {
-      const t = curTour();
-      const team = t.teams.find(x => x.id === el.dataset.team);
-      const name = el.value.replace(/\s+/g, ' ').trim();
-      if (!team || !name) return;
-      if (t.teams.some(x => x.members.some(m => m.toLowerCase() === name.toLowerCase()))) { toast(`${name} is already on a team.`); return; }
-      team.members.push(name);
-      touchTour(t);
-      toast(`${name} added to ${team.name}.`);
-      setTimeout(() => { const nx = document.querySelector(`.add-player[data-team="${team.id}"]`); if (nx) nx.focus(); }, 0);
     },
     undoLast() {
       const t = curTour();
