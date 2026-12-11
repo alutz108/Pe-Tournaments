@@ -67,6 +67,61 @@
     if (c) { ui.classId = c.id; ensureClass(c); }
     return c;
   }
+  // Typed-in player list for Team Maker (no class roster needed).
+  function quickList() {
+    if (!state.quick) state.quick = { id: 'quick', name: 'Typed names', text: '', students: [], tm: { mode: 'count', value: 2 } };
+    return ensureClass(state.quick);
+  }
+  const tmSource = () => state.tmSource || 'quick';
+  function tmClass() { return tmSource() === 'quick' ? quickList() : currentClass(); }
+  function parseNames(text) {
+    const seen = new Set();
+    const names = [];
+    let dup = 0;
+    text.split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean).forEach(n => {
+      if (seen.has(n.toLowerCase())) dup++;
+      else { seen.add(n.toLowerCase()); names.push(n); }
+    });
+    return { names, dup };
+  }
+  function countText(text) {
+    const { names, dup } = parseNames(text);
+    return `<strong>${plural(names.length, 'name')}</strong>${dup ? ` · ${plural(dup, 'duplicate')} will be skipped` : ''}`;
+  }
+  function gutterText(text) {
+    let n = 0;
+    const seen = new Set();
+    return text.split('\n').map(l => {
+      const name = l.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!name) return '';
+      if (seen.has(name)) return '–'; // duplicate, not counted
+      seen.add(name);
+      return ++n;
+    }).join('\n') || ' ';
+  }
+  // Textarea with line numbers on the left and a live name count underneath.
+  function numberedBox(id, value, rows, placeholder) {
+    return `
+      <div class="numbox" style="--rows:${rows}">
+        <pre class="gutter" aria-hidden="true">${gutterText(value)}</pre>
+        <textarea id="${id}" class="numbered" wrap="off" rows="${rows}" placeholder="${placeholder}" spellcheck="false">${esc(value)}</textarea>
+      </div>
+      <div class="numcount" id="${id}Count">${countText(value)}</div>`;
+  }
+  function updateNumbered(el) {
+    const box = el.closest('.numbox');
+    box.querySelector('.gutter').textContent = gutterText(el.value);
+    box.querySelector('.gutter').scrollTop = el.scrollTop;
+    const cnt = document.getElementById(el.id + 'Count');
+    if (cnt) cnt.innerHTML = countText(el.value);
+  }
+  function previewText(n, tm) {
+    const k = teamCount(n, tm.mode, tm.value);
+    if (!k) return '';
+    const lo = Math.floor(n / k), hi = Math.ceil(n / k);
+    return `→ ${plural(k, 'team')} of ${lo === hi ? lo : lo + '–' + hi}`;
+  }
+
   function pageHead(title, sub, right) {
     return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right || ''}</div>`;
   }
@@ -164,17 +219,17 @@
       </div>`;
   }
   function classEditor(c) {
-    const chips = c.students.map((s, i) => `<span class="chip">${esc(s)}<button class="x" title="Remove" aria-label="Remove ${esc(s)}" data-act="removeStudent" data-i="${i}">×</button></span>`).join('');
+    const chips = c.students.map((s, i) => `<span class="chip"><b class="num">${i + 1}</b>${esc(s)}<button class="x" title="Remove" aria-label="Remove ${esc(s)}" data-act="removeStudent" data-i="${i}">×</button></span>`).join('');
     return `
       <div class="editor-head">
         <input class="title-input" value="${esc(c.name)}" data-change="renameClass" aria-label="Class name" maxlength="40">
         <span class="count">${plural(c.students.length, 'student')}</span>
       </div>
       <label class="label" for="namesBox">Add students — one name per line</label>
-      <textarea id="namesBox" rows="6" placeholder="Jordan Smith&#10;Avery Lee&#10;Sam Patel"></textarea>
+      ${numberedBox('namesBox', '', 6, 'Jordan Smith&#10;Avery Lee&#10;Sam Patel')}
       <div class="row wrap">
         <button class="btn primary" data-act="addStudents">Add students</button>
-        <span class="hint">Duplicates are skipped automatically.</span>
+        <span class="hint">Names already on the roster are skipped automatically.</span>
       </div>
       <div class="chips">${chips || '<p class="muted">No students yet.</p>'}</div>
       <div class="row wrap" style="margin-top:22px">
@@ -193,19 +248,22 @@
     return Math.max(1, Math.round(n / value));
   }
   function viewTeams() {
-    if (!state.classes.length) {
-      return pageHead('Team Maker') + `<section class="panel">${emptyState('No classes yet', 'Add a class and its roster first, then come back here to make teams.', '<a class="btn primary" href="#/classes">Go to Classes</a>')}</section>`;
+    const quick = tmSource() === 'quick';
+    const sourceToggle = `
+      <div class="seg" role="group" aria-label="Where the players come from">
+        <button class="${quick ? 'on' : ''}" data-act="tmSource" data-v="quick">Type names</button>
+        <button class="${!quick ? 'on' : ''}" data-act="tmSource" data-v="class">From a class roster</button>
+      </div>`;
+    if (!quick && !state.classes.length) {
+      return pageHead('Team Maker', 'Make random teams from a class roster or from names you type in.', sourceToggle) + `<section class="panel">${emptyState('No classes yet', 'Add a class and its roster first, or switch to “Type names” to just type in who’s playing.', '<a class="btn primary" href="#/classes">Go to Classes</a> <button class="btn ghost" data-act="tmSource" data-v="quick">Type names instead</button>')}</section>`;
     }
-    const c = currentClass();
+    const c = tmClass();
     const absent = new Set(c.absent);
     const present = c.students.filter(s => !absent.has(s));
     const onTeam = new Set(c.teams.flatMap(t => t.members));
     const pool = c.teams.length ? present.filter(s => !onTeam.has(s)) : [];
     const sel = ui.sel;
-    const k = teamCount(present.length, c.tm.mode, c.tm.value);
-    const lo = k ? Math.floor(present.length / k) : 0;
-    const hi = k ? Math.ceil(present.length / k) : 0;
-    const previewTxt = k ? `→ ${plural(k, 'team')} of ${lo === hi ? lo : lo + '–' + hi}` : '';
+    const previewTxt = previewText(present.length, c.tm);
 
     const classOpts = state.classes.map(k2 => `<option value="${k2.id}" ${k2 === c ? 'selected' : ''}>${esc(k2.name)}</option>`).join('');
     const att = c.students.map(s => `<button class="att ${absent.has(s) ? 'out' : ''}" data-act="toggleAbsent" data-name="${esc(s)}" title="Tap to mark ${absent.has(s) ? 'here' : 'absent'}">${esc(s)}</button>`).join('');
@@ -229,15 +287,25 @@
         ${pool.length ? '<p class="hint">Late arrival? Tap their name, then tap “Move here” on a team.</p>' : ''}
       </div>` : '';
 
-    return pageHead('Team Maker', 'Mark who’s here, choose how to split them up, and generate random teams.', `
-        <select data-change="pickClassSel" aria-label="Class" style="width:auto;min-width:200px">${classOpts}</select>`) + `
-      <div class="stack">
-        ${!c.students.length ? `<section class="panel">${emptyState('This class has no students', 'Add a roster first.', '<a class="btn primary" href="#/classes">Add students</a>')}</section>` : `
+    const playersPanel = quick ? `
+        <section class="panel">
+          <h2>Who’s playing? <small>type one name per line</small></h2>
+          ${numberedBox('quickNames', c.text || '', 10, 'Jordan&#10;Avery&#10;Sam&#10;Riley')}
+          ${c.text ? '<div class="row"><button class="btn ghost small" data-act="clearQuick">Clear names</button></div>' : ''}
+        </section>` : !c.students.length
+      ? `<section class="panel">${emptyState('This class has no students', 'Add a roster first.', '<a class="btn primary" href="#/classes">Add students</a>')}</section>`
+      : `
         <section class="panel">
           <h2>Who’s here today? <small>${present.length} here${absent.size ? `, ${absent.size} absent` : ''} · tap a name to mark absent</small></h2>
           <div class="att-grid">${att}</div>
           ${absent.size ? '<div class="row"><button class="btn ghost small" data-act="allPresent">Everyone’s here</button></div>' : ''}
-        </section>
+        </section>`;
+
+    return pageHead('Team Maker', quick ? 'Type in who’s playing, choose how to split them up, and make random teams.' : 'Mark who’s here, choose how to split them up, and make random teams.', `
+        <div class="row wrap" style="margin:0">${sourceToggle}${quick ? '' : `<select data-change="pickClassSel" aria-label="Class" style="width:auto;min-width:200px">${classOpts}</select>`}</div>`) + `
+      <div class="stack">
+        ${playersPanel}
+        ${!quick && !c.students.length ? '' : `
         <section class="panel">
           <h2>Build teams</h2>
           <div class="tm-controls">
@@ -250,9 +318,9 @@
               <output>${c.tm.value}</output>
               <button data-act="tmStep" data-d="1" aria-label="More">+</button>
             </div>
-            <span class="preview">${previewTxt}</span>
+            <span class="preview" id="tmPreview">${previewTxt}</span>
             <span class="spacer"></span>
-            <button class="btn primary big" data-act="generate" ${present.length < 2 ? 'disabled' : ''}>${c.teams.length ? '🎲 Reshuffle teams' : '🎲 Make random teams'}</button>
+            <button class="btn primary big" data-act="generate" ${!quick && present.length < 2 ? 'disabled' : ''}>${c.teams.length ? '🎲 Reshuffle teams' : '🎲 Make random teams'}</button>
           </div>
         </section>
         ${c.teams.length ? `
@@ -269,10 +337,18 @@
 
   /* ---------- Tournaments list + new form ---------- */
   function defaultNewT() {
+    const q = state.quick;
+    if (tmSource() === 'quick' && q && q.teams && q.teams.length >= 2) {
+      return { name: '', classId: '', source: 'quick', type: 'single', typed: '', random: true };
+    }
     const c = getClass(ui.classId) || state.classes[0];
     return { name: '', classId: c ? c.id : '', source: 'auto', type: 'single', typed: '', random: true };
   }
   function newTeamsSource(nt) {
+    const q = state.quick;
+    if (nt.source === 'quick' && q && q.teams && q.teams.length >= 2) {
+      return { kind: 'quick', c: null, teams: q.teams.map(t => ({ name: t.name, color: t.color, members: t.members.slice() })) };
+    }
     const c = getClass(nt.classId);
     const useClass = nt.source !== 'typed' && c && c.teams && c.teams.length >= 2;
     if (useClass) return { kind: 'class', c, teams: c.teams.map(t => ({ name: t.name, color: t.color, members: t.members.slice() })) };
@@ -292,13 +368,16 @@
     const c = src.c;
     const classOpts = state.classes.map(k => `<option value="${k.id}" ${k.id === nt.classId ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
     let teamsHtml;
-    if (src.kind === 'class') {
+    const q = state.quick;
+    const quickHasTeams = q && q.teams && q.teams.length >= 2;
+    if (src.kind === 'class' || src.kind === 'quick') {
       teamsHtml = `
         <div class="team-preview">${src.teams.map(t => pill(t, ` <small>${t.members.length}</small>`)).join('')}</div>
         <p class="hint">These are the teams from Team Maker. <a href="#/teams">Change them</a> · <button class="link-btn" data-act="setSource" data-v="typed">type team names instead</button></p>`;
     } else {
       const classHasTeams = c && c.teams && c.teams.length >= 2;
       teamsHtml = `
+        ${!c && quickHasTeams ? `<p class="hint" style="margin:0 0 8px"><button class="link-btn" data-act="setSource" data-v="quick">Use your Team Maker teams (${q.teams.length})</button> or type team names below.</p>` : ''}
         ${c && !classHasTeams ? `<p class="hint" style="margin:0 0 8px">${esc(c.name)} doesn’t have teams yet. <a href="#/teams">Make random teams</a> or type team names below.</p>` : ''}
         <textarea rows="5" data-bind="typed" data-rerender placeholder="One team per line, e.g.&#10;Red Rockets&#10;Blue Blazers&#10;Green Gators">${esc(nt.typed)}</textarea>
         ${classHasTeams ? `<p class="hint"><button class="link-btn" data-act="setSource" data-v="auto">Use the teams from Team Maker instead</button></p>` : ''}`;
@@ -668,7 +747,7 @@
 
     /* team maker */
     toggleAbsent(el) {
-      const c = currentClass();
+      const c = tmClass();
       const name = el.dataset.name;
       if (c.absent.includes(name)) c.absent = c.absent.filter(n => n !== name);
       else {
@@ -678,21 +757,29 @@
       }
       commit();
     },
-    allPresent() { currentClass().absent = []; commit(); },
+    tmSource(el) { state.tmSource = el.dataset.v; ui.sel = null; commit(); },
+    clearQuick() {
+      const q = quickList();
+      if (!confirm('Clear all typed names and teams?')) return;
+      q.text = ''; q.students = []; q.teams = [];
+      ui.sel = null;
+      commit();
+    },
+    allPresent() { tmClass().absent = []; commit(); },
     tmMode(el) {
-      const c = currentClass();
+      const c = tmClass();
       if (c.tm.mode === el.dataset.mode) return;
       c.tm = { mode: el.dataset.mode, value: el.dataset.mode === 'count' ? 4 : 5 };
       commit();
     },
     tmStep(el) {
-      const c = currentClass();
+      const c = tmClass();
       const min = c.tm.mode === 'count' ? 2 : 1;
       c.tm.value = Math.max(min, Math.min(40, c.tm.value + Number(el.dataset.d)));
       commit();
     },
     generate() {
-      const c = currentClass();
+      const c = tmClass();
       const absent = new Set(c.absent);
       const present = shuffle(c.students.filter(s => !absent.has(s)));
       if (present.length < 2) { toast('Need at least 2 students here to make teams.'); return; }
@@ -716,7 +803,7 @@
       render();
     },
     movePlayer(el) {
-      const c = currentClass();
+      const c = tmClass();
       const sel = ui.sel;
       if (!sel) return;
       c.teams.forEach(t => (t.members = t.members.filter(n => n !== sel.name)));
@@ -725,19 +812,21 @@
       commit();
     },
     cycleColor(el) {
-      const t = currentClass().teams[+el.dataset.ti];
+      const t = tmClass().teams[+el.dataset.ti];
       t.color = COLORS[(COLORS.indexOf(t.color) + 1) % COLORS.length];
       commit();
     },
     clearTeams() {
       if (!confirm('Clear these teams?')) return;
-      currentClass().teams = [];
+      tmClass().teams = [];
       ui.sel = null;
       commit();
     },
     startFromTeams() {
-      const c = currentClass();
-      ui.newT = Object.assign(defaultNewT(), { classId: c.id, source: 'auto' });
+      const c = tmClass();
+      ui.newT = c.id === 'quick'
+        ? Object.assign(defaultNewT(), { classId: '', source: 'quick' })
+        : Object.assign(defaultNewT(), { classId: c.id, source: 'auto' });
       ui.showNew = true;
       go('#/play');
     },
@@ -827,7 +916,7 @@
   const changes = {
     renameClass(el) { const c = currentClass(); const v = el.value.trim(); if (v) c.name = v; commit(); },
     pickClassSel(el) { ui.classId = state.lastClassId = el.value; ui.sel = null; commit(); },
-    renameTeam(el) { const t = currentClass().teams[+el.dataset.ti]; const v = el.value.trim(); if (v) t.name = v; commit(); },
+    renameTeam(el) { const t = tmClass().teams[+el.dataset.ti]; const v = el.value.trim(); if (v) t.name = v; commit(); },
     renameTour(el) { const t = curTour(); const v = el.value.trim(); if (v) t.name = v; touchTour(t); },
     renameTourTeam(el) { const t = curTour(); const team = t.teams.find(x => x.id === el.dataset.team); const v = el.value.trim(); if (v && team) team.name = v; touchTour(t); },
     score(el) {
@@ -879,6 +968,16 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.id === 'quickNames') {
+      // Drop anyone whose name was deleted from the list off their team, then refresh shortly after
+      // (the delay lets a button click that caused the blur still go through).
+      const q = quickList();
+      const keep = new Set(q.students);
+      q.teams.forEach(t => (t.members = t.members.filter(n => keep.has(n))));
+      save();
+      setTimeout(() => { if (document.activeElement && document.activeElement.id === 'quickNames') return; render(); }, 250);
+      return;
+    }
     if (el.dataset.change && changes[el.dataset.change]) changes[el.dataset.change](el);
     else if (el.dataset.bind && ui.newT) {
       ui.newT[el.dataset.bind] = el.type === 'checkbox' ? el.checked : el.value;
@@ -886,8 +985,22 @@
       if (el.hasAttribute('data-rerender')) render();
     }
   });
+  document.addEventListener('scroll', e => {
+    const el = e.target;
+    if (el.classList && el.classList.contains('numbered')) el.closest('.numbox').querySelector('.gutter').scrollTop = el.scrollTop;
+  }, true);
   document.addEventListener('input', e => {
     const el = e.target;
+    if (el.classList.contains('numbered')) updateNumbered(el);
+    if (el.id === 'quickNames') {
+      // Update the typed list live without re-drawing the page (keeps the cursor in the box).
+      const q = quickList();
+      q.text = el.value;
+      q.students = parseNames(el.value).names;
+      const pv = document.getElementById('tmPreview');
+      if (pv) pv.textContent = previewText(q.students.length, q.tm);
+      save();
+    }
     if (el.dataset.bind && ui.newT && el.type !== 'checkbox' && el.tagName !== 'SELECT') ui.newT[el.dataset.bind] = el.value;
   });
   document.addEventListener('keydown', e => {
