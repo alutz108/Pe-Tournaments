@@ -431,3 +431,27 @@ body.present .champ strong { font-size: 60px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Tournament tools, small segmented control, side-by-side layout */
+.t-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
+.tools-label { font-family: var(--head); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.undo-last { background: #fff; color: var(--ink); }
+.undo-last:hover:not(:disabled) { background: var(--accent-soft); }
+.seg.small button { padding: 7px 12px; font-size: 15px; }
+.mirror-labels { display: flex; justify-content: space-between; font-family: var(--head); font-weight: 800; text-transform: uppercase; letter-spacing: .05em; font-size: 22px; margin-bottom: 6px; }
+.mirror-labels span:last-child { color: #9f1239; }
+.bracket.mirror { gap: 22px; }
+.bracket.mirror .round { width: 230px; }
+.bracket.mirror .round.center { width: 270px; }
+.bracket.mirror .lose-col .round-title { color: #9f1239; border-bottom-color: #fbd5dc; text-align: right; }
+.bracket.mirror .lose-col .slot .pick { border-left: 0; border-right: 7px solid var(--c); flex-direction: row-reverse; text-align: right; }
+.bracket.mirror .lose-col .slot { flex-direction: row-reverse; }
+.bracket.mirror .lose-col .score { border-left: 0; border-right: 1px solid var(--line); }
+.bracket.mirror .lose-col .slot.empty { border-left: 0; border-right: 7px solid var(--line); justify-content: flex-end; text-align: right; }
+.bracket.mirror .center .round-title { text-align: center; color: var(--ink); border-bottom-color: #fbbf24; }
+.bracket.mirror .center .match { border: 2px solid #fbbf24; }
+.bracket.mirror .center .match.ready { border-color: var(--accent); }
+.ifneeded { text-align: center; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+body.present .bracket.mirror .round { width: 260px; }
+body.present .bracket.mirror .round.center { width: 300px; }
+main:has(.bracket.mirror) { max-width: none; }

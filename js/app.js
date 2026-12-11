@@ -122,6 +122,25 @@
     return `→ ${plural(k, 'team')} of ${lo === hi ? lo : lo + '–' + hi}`;
   }
 
+  // Team name made from players' first names, e.g. "Jordan/Bustin".
+  function playerTeamName(members, all) {
+    const first = n => n.split(' ')[0];
+    const counts = {};
+    all.forEach(n => { const f = first(n).toLowerCase(); counts[f] = (counts[f] || 0) + 1; });
+    const short = n => {
+      const parts = n.split(' ');
+      if (counts[parts[0].toLowerCase()] > 1 && parts.length > 1) return parts[0] + ' ' + parts[parts.length - 1][0] + '.';
+      return parts[0];
+    };
+    const names = members.map(short);
+    return names.length <= 3 ? names.join('/') : names.slice(0, 3).join('/') + ` +${names.length - 3}`;
+  }
+  function applyNaming(c) {
+    c.teams.forEach((t, i) => {
+      if (c.tm.naming === 'players') t.name = t.members.length ? playerTeamName(t.members, c.students) : defaultTeam(i).name;
+    });
+  }
+
   function pageHead(title, sub, right) {
     return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right || ''}</div>`;
   }
@@ -188,7 +207,24 @@
 
     document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === (v === 't' ? 'play' : v)));
     main.querySelectorAll('.bracket-scroll').forEach((e, i) => { if (scrolls[i]) e.scrollLeft = scrolls[i]; });
+    fitBrackets();
   }
+
+  // Shrink a wide bracket so the whole thing fits on screen (when "Fit to screen" is on).
+  function fitBrackets() {
+    const t = parseHash().view === 't' ? curTour() : null;
+    const on = t && t.type !== 'rr' && t.fit !== false;
+    document.querySelectorAll('.bracket-scroll').forEach(sc => {
+      const br = sc.querySelector('.bracket');
+      if (!br) return;
+      br.style.zoom = '';
+      if (!on) return;
+      const scale = Math.min(1, (sc.clientWidth - 8) / br.scrollWidth);
+      if (scale < 1) br.style.zoom = Math.max(0.45, scale).toFixed(3);
+    });
+  }
+  window.addEventListener('resize', () => fitBrackets());
+  document.addEventListener('fullscreenchange', () => setTimeout(fitBrackets, 100));
 
   /* ---------- Classes view ---------- */
   function viewClasses() {
@@ -319,6 +355,14 @@
               <button data-act="tmStep" data-d="1" aria-label="More">+</button>
             </div>
             <span class="preview" id="tmPreview">${previewTxt}</span>
+          </div>
+          <div class="tm-controls" style="margin-top:14px">
+            <span class="tools-label">Team names</span>
+            <div class="seg small" role="group" aria-label="Team names">
+              <button class="${c.tm.naming !== 'players' ? 'on' : ''}" data-act="tmNaming" data-v="mascot">Fun names</button>
+              <button class="${c.tm.naming === 'players' ? 'on' : ''}" data-act="tmNaming" data-v="players">Player names</button>
+            </div>
+            <span class="hint" style="margin:0">${c.tm.naming === 'players' ? 'Teams are named after their players, like “Jordan/Bustin”.' : 'Teams get names like “Red Rockets”.'}</span>
             <span class="spacer"></span>
             <button class="btn primary big" data-act="generate" ${!quick && present.length < 2 ? 'disabled' : ''}>${c.teams.length ? '🎲 Reshuffle teams' : '🎲 Make random teams'}</button>
           </div>
@@ -537,14 +581,44 @@
         </div>`;
     };
     const tie = rr ? `<button class="tie ${m.win === 'T' ? 'on' : ''}" data-act="pick" data-mid="${m.id}" data-side="T">${m.win === 'T' ? 'Tie ✓' : 'Tie'}</button>` : '';
-    const right = st === 'done' ? `<button class="undo" data-act="clearResult" data-mid="${m.id}">Undo</button>` : st === 'ready' ? '<span class="ready-tag">Ready</span>' : '';
+    const right = st === 'done' ? `<button class="undo" data-act="clearResult" data-mid="${m.id}" title="Clear this game">Clear</button>` : st === 'ready' ? '<span class="ready-tag">Ready</span>' : '';
     return `<div class="match ${st}"><div class="mhead"><span>Game ${m.num}</span>${right}</div>${row(0)}${tie}${row(1)}</div>`;
   }
+  const layoutOf = t => t.layout || 'mirror';
   function elimView(t, s, tm) {
+    if (t.type === 'double' && layoutOf(t) === 'mirror') {
+      // Winners bracket flows left → right, losers bracket flows right → left, championship in the middle.
+      const g1 = t.matches.find(m => m.bracket === 'GF' && m.round === 1);
+      const g2 = t.matches.find(m => m.bracket === 'GF' && m.round === 2);
+      const center = `
+        <div class="round center">
+          <div class="round-title">🏆 Championship</div>
+          <div class="round-body">
+            <div>${matchCard(t, g1, s.res, tm)}
+              <div class="ifneeded">Rematch if the losers bracket team wins</div>
+              ${matchCard(t, g2, s.res, tm)}
+            </div>
+          </div>
+        </div>`;
+      const w = bracketCols(t, s, tm, 'W', 'win-col');
+      const l = bracketCols(t, s, tm, 'L', 'lose-col').reverse();
+      return `
+        <section class="bracket-section">
+          <div class="mirror-labels"><span>Winners Bracket →</span><span>← Losers Bracket</span></div>
+          <div class="bracket-scroll"><div class="bracket mirror">${w.join('')}${center}${l.join('')}</div></div>
+        </section>`;
+    }
     const sections = t.type === 'single' ? [['W', '']] : [['W', 'Winners Bracket'], ['L', 'Losers Bracket'], ['GF', 'Championship']];
     return sections.map(([br, title]) => {
+      const cols = bracketCols(t, s, tm, br, '');
+      if (!cols.length) return '';
+      return `<section class="bracket-section">${title ? `<h2 class="section-title">${title}</h2>` : ''}<div class="bracket-scroll"><div class="bracket">${cols.join('')}</div></div></section>`;
+    }).join('');
+  }
+  function bracketCols(t, s, tm, br, cls) {
+    {
       const ms = t.matches.filter(m => m.bracket === br);
-      if (!ms.length) return '';
+      if (!ms.length) return [];
       const maxR = Math.max(...ms.map(m => m.round));
       const cols = [];
       // Losers bracket rounds that are all byes are hidden, so number the visible ones 1, 2, 3...
@@ -560,10 +634,10 @@
         }
         if (!vis.length && !extra) continue;
         const title = br === 'L' ? roundTitle(t, br, lbVisible.indexOf(r) + 1, lbVisible.length) : roundTitle(t, br, r, maxR);
-        cols.push(`<div class="round"><div class="round-title">${title}</div><div class="round-body">${vis.map(m => matchCard(t, m, s.res, tm)).join('')}${extra}</div></div>`);
+        cols.push(`<div class="round ${cls}"><div class="round-title">${title}</div><div class="round-body">${vis.map(m => matchCard(t, m, s.res, tm)).join('')}${extra}</div></div>`);
       }
-      return `<section class="bracket-section">${title ? `<h2 class="section-title">${title}</h2>` : ''}<div class="bracket-scroll"><div class="bracket">${cols.join('')}</div></div></section>`;
-    }).join('');
+      return cols;
+    }
   }
   function rrView(t, s, tm) {
     const table = standings(t, s.res);
@@ -636,6 +710,17 @@
         </div>
       </div>
       <div class="t-progress"><div class="progress ${champ ? 'full' : ''}"><span style="width:${champ ? 100 : pct}%"></span></div><span>${s.done} of ${s.total} games played</span></div>
+      <div class="t-tools">
+        <button class="btn undo-last" data-act="undoLast" ${(t.history || []).length ? '' : 'disabled'} title="Take back the last result you entered">↶ Undo last pick</button>
+        ${t.type === 'double' ? `
+          <span class="tools-label">Layout</span>
+          <div class="seg small" role="group" aria-label="Bracket layout">
+            <button class="${layoutOf(t) === 'mirror' ? 'on' : ''}" data-act="setLayout" data-v="mirror">Side by side</button>
+            <button class="${layoutOf(t) === 'stacked' ? 'on' : ''}" data-act="setLayout" data-v="stacked">Stacked</button>
+          </div>` : ''}
+        ${t.type !== 'rr' ? `<label class="check-row" style="margin:0"><input type="checkbox" data-change="toggleFit" ${t.fit !== false ? 'checked' : ''}> Fit to screen</label>` : ''}
+        <span class="hint" style="margin:0">Picked the wrong team? Tap the other team to switch the winner, or press Undo last pick.</span>
+      </div>
       ${banner}
       ${upnext}
       ${t.type === 'rr' ? rrView(t, s, tm) : elimView(t, s, tm)}
@@ -675,6 +760,12 @@
   function curTour() { return getTour(parseHash().id); }
   function touchTour(t) { t.updatedAt = Date.now(); commit(); }
 
+  // Remember every game's result before a change, so "Undo last pick" can put it back.
+  function snapshot(t) {
+    t.history = t.history || [];
+    t.history.push(t.matches.map(m => [m.id, m.win, m.scores.slice()]));
+    if (t.history.length > 40) t.history.shift();
+  }
   // Set a game's result. Clears any later results that depended on it (after asking).
   function applyWin(t, m, side) {
     if (m.win === side) return false;
@@ -684,8 +775,9 @@
       if (r.status !== 'ready' && r.status !== 'done') return false;
       const ds = B.downstream(t.matches, m.id).filter(d => d.win !== null);
       if (ds.length && !confirm(`Changing this result will clear ${plural(ds.length, 'later game result')} that depended on it. Continue?`)) return false;
+      snapshot(t);
       ds.forEach(d => { d.win = null; d.scores = ['', '']; });
-    }
+    } else snapshot(t);
     m.win = side;
     const after = summarize(t).champ;
     if (after && after !== before) {
@@ -755,6 +847,7 @@
         c.teams.forEach(t => (t.members = t.members.filter(n => n !== name)));
         if (ui.sel && ui.sel.name === name) ui.sel = null;
       }
+      applyNaming(c);
       commit();
     },
     tmSource(el) { state.tmSource = el.dataset.v; ui.sel = null; commit(); },
@@ -765,11 +858,18 @@
       ui.sel = null;
       commit();
     },
+    tmNaming(el) {
+      const c = tmClass();
+      c.tm.naming = el.dataset.v;
+      if (el.dataset.v === 'players') applyNaming(c);
+      else c.teams.forEach((t, i) => (t.name = defaultTeam(i).name));
+      commit();
+    },
     allPresent() { tmClass().absent = []; commit(); },
     tmMode(el) {
       const c = tmClass();
       if (c.tm.mode === el.dataset.mode) return;
-      c.tm = { mode: el.dataset.mode, value: el.dataset.mode === 'count' ? 4 : 5 };
+      c.tm = { mode: el.dataset.mode, value: el.dataset.mode === 'count' ? 4 : 5, naming: c.tm.naming };
       commit();
     },
     tmStep(el) {
@@ -791,6 +891,7 @@
       });
       present.forEach((s, i) => teams[i % k].members.push(s));
       c.teams = teams;
+      applyNaming(c);
       ui.sel = null;
       ui.fresh = true;
       commit();
@@ -808,6 +909,7 @@
       if (!sel) return;
       c.teams.forEach(t => (t.members = t.members.filter(n => n !== sel.name)));
       if (el.dataset.ti !== 'pool') c.teams[+el.dataset.ti].members.push(sel.name);
+      applyNaming(c);
       ui.sel = null;
       commit();
     },
@@ -879,18 +981,31 @@
       const m = t.matches.find(x => x.id === el.dataset.mid);
       const ds = m.bracket === 'RR' ? [] : B.downstream(t.matches, m.id).filter(d => d.win !== null);
       if (ds.length && !confirm(`Undoing this will also clear ${plural(ds.length, 'later game result')}. Continue?`)) return;
+      snapshot(t);
       ds.forEach(d => { d.win = null; d.scores = ['', '']; });
       m.win = null;
       m.scores = ['', ''];
       touchTour(t);
     },
+    undoLast() {
+      const t = curTour();
+      const snap = t && t.history && t.history.pop();
+      if (!snap) { toast('Nothing to undo.'); return; }
+      const byId = new Map(t.matches.map(m => [m.id, m]));
+      snap.forEach(([id, win, scores]) => { const m = byId.get(id); if (m) { m.win = win; m.scores = scores; } });
+      touchTour(t);
+      toast('Last pick undone.');
+    },
+    setLayout(el) { const t = curTour(); t.layout = el.dataset.v; touchTour(t); },
     present() {
       document.body.classList.add('present');
+      setTimeout(fitBrackets, 50);
       const el = document.documentElement;
       if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
     },
     exitPresent() {
       document.body.classList.remove('present');
+      setTimeout(fitBrackets, 50);
       if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     },
     exportTour() {
@@ -917,6 +1032,7 @@
     renameClass(el) { const c = currentClass(); const v = el.value.trim(); if (v) c.name = v; commit(); },
     pickClassSel(el) { ui.classId = state.lastClassId = el.value; ui.sel = null; commit(); },
     renameTeam(el) { const t = tmClass().teams[+el.dataset.ti]; const v = el.value.trim(); if (v) t.name = v; commit(); },
+    toggleFit(el) { const t = curTour(); t.fit = el.checked; touchTour(t); },
     renameTour(el) { const t = curTour(); const v = el.value.trim(); if (v) t.name = v; touchTour(t); },
     renameTourTeam(el) { const t = curTour(); const team = t.teams.find(x => x.id === el.dataset.team); const v = el.value.trim(); if (v && team) team.name = v; touchTour(t); },
     score(el) {
@@ -974,6 +1090,7 @@
       const q = quickList();
       const keep = new Set(q.students);
       q.teams.forEach(t => (t.members = t.members.filter(n => keep.has(n))));
+      applyNaming(q);
       save();
       setTimeout(() => { if (document.activeElement && document.activeElement.id === 'quickNames') return; render(); }, 250);
       return;

@@ -12,6 +12,9 @@ A simple web app for PE classes: enter class rosters, make random teams, and run
   - Single elimination
   - Double elimination (with a losers bracket and a championship rematch if needed)
   - Round robin (with standings: win = 3 pts, tie = 1 pt)
+- **Two layouts for double elimination** — side by side (losers bracket on the right, meeting in the middle for the championship) or stacked.
+- **Fix mistakes** — tap the other team to switch a winner, or press **Undo last pick**.
+- **Team names** — fun names ("Red Rockets") or player names ("Jordan/Bustin").
 - **Byes** are handled automatically for any number of teams (2–64).
 - **Big tap targets** — tap the winning team, or type both scores and the higher score wins.
 - **Present mode** — full-screen bracket for a projector or TV in the gym.
