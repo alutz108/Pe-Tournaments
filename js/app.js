@@ -158,7 +158,8 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
   }
   function celebrate(colors) {
-    const pal = colors && colors.length ? colors.concat(['#fbbf24', '#ffffff', '#e85d04']) : COLORS;
+    const pal = colors && colors.length ? colors.concat(['#d7141f', '#ffffff', '#111113', '#d7141f']) 
+      : ['#d7141f', '#ffffff', '#111113', '#ff3341'];
     for (let i = 0; i < 120; i++) {
       const p = document.createElement('span');
       p.className = 'confetti';
