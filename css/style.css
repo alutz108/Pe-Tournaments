@@ -631,3 +631,14 @@ body {
 .toast { background: #111113; border-left: 5px solid var(--accent); }
 ::selection { background: var(--accent); color: #fff; }
 .progress.full span { background: linear-gradient(90deg, var(--ink), var(--ink-2)); }
+
+/* 5-star recruit ratings */
+.rate-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.rate button { width: auto; min-width: 46px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 1px; }
+.rate button i { font-style: normal; font-size: 14px; color: var(--faint); }
+.rate button.on i { color: inherit; }
+.rate button.on.r5 { background: #fff4cc; border-color: #e0a800; color: #8a6100; }
+.rate button.on.r4 { background: #dcfce7; border-color: #16a34a; color: #166534; }
+.rate button.on.r3 { background: #ebebed; border-color: #6b6b72; color: #2a2a2e; }
+.rate button.on.r2 { background: #e0ecff; border-color: #3b82f6; color: #1e40af; }
+.rate button.on.r1 { background: #fff0f1; border-color: #d7141f; color: #a80f18; }

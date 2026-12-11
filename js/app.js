@@ -60,6 +60,12 @@
     c.absent = c.absent || [];
     c.teams = c.teams || [];
     c.tm = c.tm || { mode: 'count', value: 4 };
+    // Ratings moved from a 1–3 scale to 1–5 stars: carry old ratings over once.
+    if (c.ratings && !c.ratingStars) {
+      const map = { 1: 1, 2: 3, 3: 5 };
+      Object.keys(c.ratings).forEach(n => { c.ratings[n] = map[c.ratings[n]] || 3; });
+    }
+    c.ratingStars = true;
     return c;
   }
   function currentClass() {
@@ -372,9 +378,9 @@
           </div>
           ${c.tm.balance ? `
             <div class="ratings">
-              <h3>Rate players <small>1 = still learning · 2 = average · 3 = strong · everyone starts at 2</small></h3>
+              <h3>Rate players <small>like a recruit rating: 5★ = top player · 1★ = still learning · everyone starts at 3★</small></h3>
               ${present.length ? `<div class="rate-grid">${present.map(p => `
-                <div class="rate-row"><span class="rname">${esc(p)}</span><span class="rate">${[1, 2, 3].map(n => `<button class="r${n} ${rating(c, p) === n ? 'on' : ''}" data-act="rate" data-name="${esc(p)}" data-v="${n}" aria-label="Rate ${esc(p)} ${n}">${n}</button>`).join('')}</span></div>`).join('')}</div>` : '<p class="hint">Add players above, then rate them here.</p>'}
+                <div class="rate-row"><span class="rname">${esc(p)}</span><span class="rate">${[5, 4, 3, 2, 1].map(n => `<button class="r${n} ${rating(c, p) === n ? 'on' : ''}" data-act="rate" data-name="${esc(p)}" data-v="${n}" aria-label="Rate ${esc(p)} ${n} stars">${n}<i>★</i></button>`).join('')}</span></div>`).join('')}</div>` : '<p class="hint">Add players above, then rate them here.</p>'}
               <p class="hint">Ratings are saved${quick ? '' : ' with this class'}, so you only need to set them once.</p>
             </div>` : ''}
         </section>
@@ -606,7 +612,7 @@
   }
 
   /* Balanced teams: players rated 1–3 (default 2). */
-  const rating = (c, name) => (c.ratings && c.ratings[name]) || 2;
+  const rating = (c, name) => (c.ratings && c.ratings[name]) || 3;
   function makeTeams(c, present, k) {
     const teams = Array.from({ length: k }, () => ({ members: [], total: 0 }));
     if (!c.tm.balance) {
