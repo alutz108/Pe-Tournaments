@@ -43,7 +43,8 @@ body {
   letter-spacing: .02em; text-transform: uppercase;
 }
 .brand b { color: var(--accent-2); }
-.brand svg { width: 28px; height: 28px; color: #fbbf24; }
+.brand img { height: 84px; width: auto; display: block; margin: -6px 0; }
+.brand span { padding-left: 14px; border-left: 2px solid rgba(255,255,255,.25); line-height: 1.1; }
 .nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .nav a {
   color: #c9d2e3; text-decoration: none;
@@ -417,6 +418,7 @@ body.present .champ strong { font-size: 60px; }
 @media (max-width: 700px) {
   .topbar { flex-wrap: wrap; padding: 10px 14px; gap: 6px 10px; }
   .brand { font-size: 22px; }
+  .brand img { height: 64px; }
   .nav a { font-size: 15px; padding: 6px 9px; }
   .saved { position: absolute; right: 14px; top: 16px; }
   main { padding: 16px 14px 90px; }
