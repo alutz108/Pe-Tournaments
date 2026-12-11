@@ -12,6 +12,11 @@ A simple web app for PE classes: enter class rosters, make random teams, and run
   - Single elimination
   - Double elimination (with a losers bracket and a championship rematch if needed)
   - Round robin (with standings: win = 3 pts, tie = 1 pt)
+  - Pool play + bracket (round robin pools, then the top teams play a playoff)
+  - Season (a schedule over several class days with standings and results by day, then playoffs)
+  - King of the Court (winners stay on, losers go to the back of the line, leaderboard of wins)
+- **Courts** — set how many courts you have; each ready game is assigned a court, and the next game moves onto a court when it frees up.
+- **Balanced teams** — rate players 1–3 and Team Maker spreads the skill evenly.
 - **Two layouts for double elimination** — side by side (losers bracket on the right, meeting in the middle for the championship) or stacked.
 - **Fix mistakes** — tap the other team to switch a winner, or press **Undo last pick**.
 - **Team names** — fun names ("Red Rockets") or player names ("Jordan/Bustin").

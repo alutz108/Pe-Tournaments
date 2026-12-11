@@ -459,3 +459,77 @@ main:has(.bracket.mirror) { max-width: none; }
 .roster .add-player { margin-top: 8px; font-size: 14px; font-weight: 500; min-height: 36px; padding: 6px 10px; border: 1px dashed var(--faint); background: #fff; }
 .match.flash { animation: flash 1.2s ease 2; }
 @keyframes flash { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 0 0 6px rgba(232, 93, 4, .45); } }
+
+/* Skill ratings */
+.ratings { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.ratings h3 { margin: 0 0 10px; font-family: var(--head); text-transform: uppercase; font-size: 18px; }
+.ratings h3 small { font-family: var(--body); text-transform: none; font-weight: 500; color: var(--muted); font-size: 14px; margin-left: 6px; }
+.rate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 14px; }
+.rate-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 10px; background: var(--soft); }
+.rname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate { display: inline-flex; gap: 4px; flex: none; }
+.rate button { width: 36px; height: 36px; border-radius: 8px; border: 2px solid var(--line); background: #fff; font-family: var(--head); font-weight: 800; font-size: 18px; color: var(--muted); cursor: pointer; }
+.rate button.on.r1 { background: #dbeafe; border-color: #3b82f6; color: #1e40af; }
+.rate button.on.r2 { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.rate button.on.r3 { background: #dcfce7; border-color: #16a34a; color: #166534; }
+.skill { color: #b45309; font-weight: 800; margin-right: 6px; }
+.format-opts { margin-top: 14px; padding: 14px 16px; background: var(--soft); border-radius: 12px; border: 1px solid var(--line); }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.opt + .opt { margin-top: 10px; }
+.stepper.small button { width: 40px; height: 40px; font-size: 22px; }
+.stepper.small output { min-width: 48px; font-size: 22px; }
+
+/* Courts */
+.courts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 16px; }
+.court-card { background: var(--ink); color: #fff; border-radius: 14px; padding: 12px 16px; border-left: 8px solid var(--accent); }
+.court-card.open { background: #fff; color: var(--muted); border: 2px dashed var(--line); border-left: 8px solid var(--line); }
+.court-name { font-family: var(--head); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: 20px; color: var(--accent-2); }
+.court-card.open .court-name { color: var(--muted); }
+.court-name small { font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 13px; color: #9fb0cc; font-weight: 600; margin-left: 6px; }
+.court-teams { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-weight: 700; font-size: 18px; }
+.court-teams span { border-left: 5px solid var(--c); padding-left: 8px; }
+.court-teams em { font-style: normal; font-size: 13px; color: #9fb0cc; text-transform: uppercase; font-weight: 800; }
+.court-tag { background: var(--accent); color: #fff; padding: 2px 8px; border-radius: 6px; letter-spacing: .06em; }
+.game-chip small { color: var(--muted); font-weight: 600; }
+body.present .court-teams { font-size: 24px; }
+body.present .court-name { font-size: 26px; }
+
+/* Pools, season, playoffs */
+.section-title.big { font-size: 30px; margin-top: 28px; }
+.pool-block + .pool-block { margin-top: 10px; }
+.standings tr.adv td.rank { color: var(--good); font-weight: 800; }
+.standings tr.cutline td { border-bottom: 3px solid var(--good); }
+.adv-key { display: inline-block; width: 22px; height: 0; border-bottom: 3px solid var(--good); vertical-align: middle; margin-right: 4px; }
+.playoff-setup { margin-top: 22px; border: 2px solid var(--accent); }
+.playoff-setup .opt + .opt { margin-top: 12px; }
+.playoff-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.playoff-head .section-title { margin-bottom: 0; }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 12px; }
+.day h3 { margin: 0 0 6px; font-family: var(--head); text-transform: uppercase; font-size: 19px; }
+.day h3 small, .log small { color: var(--muted); font-family: var(--body); text-transform: none; font-weight: 500; font-size: 13px; }
+.day ul, .log { margin: 0; padding-left: 18px; }
+.day li, .log li { margin: 3px 0; }
+
+/* King of the Court */
+.koc-help { margin-top: 18px; font-size: 15px; }
+.koc-courts { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-top: 12px; }
+.koc-court { background: var(--ink); border-radius: 18px; padding: 16px; border-bottom: 6px solid var(--accent); }
+.koc-court .court-name { margin-bottom: 10px; }
+.koc-match { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 12px; }
+.vs { align-self: center; font-family: var(--head); font-weight: 800; font-size: 26px; color: var(--accent-2); }
+.koc-team {
+  display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 120px; padding: 14px;
+  border-radius: 14px; border: 0; border-top: 10px solid var(--c); background: #fff; cursor: pointer; text-align: center;
+  font: inherit; color: var(--ink); transition: transform .08s, box-shadow .15s;
+}
+.koc-team:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--accent); }
+.koc-team:active:not(:disabled) { transform: scale(.98); }
+.koc-team:disabled { cursor: default; opacity: .8; }
+.kname { font-family: var(--head); font-weight: 800; font-size: 28px; line-height: 1.05; text-transform: uppercase; }
+.streak { font-weight: 700; color: var(--accent); font-size: 14px; }
+.koc-grid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.4fr) minmax(240px, 1fr); gap: 16px; margin-top: 18px; align-items: start; }
+.queue { margin: 0; padding-left: 26px; display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+body.present .kname { font-size: 38px; }
+body.present .koc-team { min-height: 170px; }
+@media (max-width: 900px) { .koc-grid { grid-template-columns: 1fr; } .koc-courts { grid-template-columns: 1fr; } }
+.court-name small { display: block; margin-left: 0; margin-top: 2px; }
